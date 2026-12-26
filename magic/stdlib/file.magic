@@ -1,0 +1,198 @@
+import str
+
+# Buffered file IO over an opaque int64 handle. A handle of int64(0) means
+# "not open" and is how open() reports failure.
+#
+# read_line / read_bytes stream through the C runtime one line or byte at a
+# time, so neither one loads the whole file and neither one truncates at a
+# NUL byte. read_all / write still go through `str`, which is NUL-terminated:
+# use read_bytes / write_bytes for binary data.
+
+class File:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+
+class FileHelper:
+    def __init__(self) -> None:
+        pass
+
+    # A freshly allocated "": callers own every str a stdlib function returns,
+    # so handing back a literal would leave their drop glue freeing module data.
+    def empty(ref self) -> str:
+        a: str = ""
+        b: str = ""
+        return a + b
+
+    def open(ref self, ref path: str, ref mode: str) -> file__File:
+        f: file__File = file__File()
+        f.handle = __fs_open(path, mode)
+        return f
+
+    def read_all(ref self, ref f: file__File) -> str:
+        return __fs_read_all(f.handle)
+
+    def write(ref self, ref f: file__File, ref data: str) -> int:
+        return __fs_write(f.handle, data)
+
+    def close(ref self, ref f: file__File) -> int:
+        if f.handle == int64(0):
+            return 0
+        _: int = __fs_close(f.handle)
+        f.handle = int64(0)
+        return 0
+
+    def str_to_bytes(ref self, ref s: str) -> list[byte]:
+        out: list[byte] = []
+        slen: int = __strlen(s)
+        i: int = 0
+        while i < slen:
+            append(out, byte(__char_at(s, i)))
+            i = i + 1
+        return out
+
+    def bytes_to_str(ref self, ref data: list[byte]) -> str:
+        out: str = self.empty()
+        i: int = 0
+        while i < len(data):
+            piece: str = __chr(int32(data[i]))
+            step: str = out + piece
+            out = step
+            i = i + 1
+        return out
+
+    # Reads to end of file one byte at a time, so a 0 byte is preserved
+    # instead of terminating the result early.
+    def read_bytes(ref self, ref f: file__File) -> list[byte]:
+        out: list[byte] = []
+        reading: int = 1
+        while reading == 1:
+            b: int = __fs_read_byte(f.handle)
+            if b < 0:
+                reading = 0
+            else:
+                append(out, byte(b))
+        return out
+
+    def read_bytes_upto(ref self, ref f: file__File, max_bytes: int) -> list[byte]:
+        out: list[byte] = []
+        i: int = 0
+        while i < max_bytes:
+            b: int = __fs_read_byte(f.handle)
+            if b < 0:
+                i = max_bytes
+            else:
+                append(out, byte(b))
+                i = i + 1
+        return out
+
+    # Writes byte-by-byte so that a 0 byte is written rather than ending
+    # the payload.
+    def write_bytes(ref self, ref f: file__File, ref data: list[byte]) -> int:
+        written: int = 0
+        i: int = 0
+        while i < len(data):
+            written = written + __fs_write_byte(f.handle, int32(data[i]))
+            i = i + 1
+        return written
+
+    # Copy the `n` bytes __fs_read_line parked in the runtime line buffer.
+    def line_from_buffer(ref self, n: int) -> str:
+        out: str = self.empty()
+        i: int = 0
+        while i < n:
+            piece: str = __chr(__fs_line_byte(i))
+            step: str = out + piece
+            out = step
+            i = i + 1
+        return out
+
+    # One line per call, without the trailing newline. Returns "" both for a
+    # blank line and at end of file; use at_eof() to tell them apart.
+    def read_line(ref self, ref f: file__File) -> str:
+        n: int = __fs_read_line(f.handle)
+        if n <= 0:
+            return self.empty()
+        return self.line_from_buffer(n)
+
+    def read_lines(ref self, ref f: file__File) -> list[str]:
+        out: list[str] = []
+        reading: int = 1
+        while reading == 1:
+            n: int = __fs_read_line(f.handle)
+            if n < 0:
+                reading = 0
+            else:
+                line: str = self.line_from_buffer(n)
+                append(out, line)
+        return out
+
+def open(ref path: str, ref mode: str) -> file__File:
+    h: file__FileHelper = file__FileHelper()
+    return h.open(path, mode)
+
+def read_all(ref f: file__File) -> str:
+    h: file__FileHelper = file__FileHelper()
+    return h.read_all(f)
+
+def write(ref f: file__File, ref data: str) -> int:
+    h: file__FileHelper = file__FileHelper()
+    return h.write(f, data)
+
+def close(ref f: file__File) -> int:
+    h: file__FileHelper = file__FileHelper()
+    return h.close(f)
+
+def read_bytes(ref f: file__File) -> list[byte]:
+    h: file__FileHelper = file__FileHelper()
+    return h.read_bytes(f)
+
+def read_bytes_upto(ref f: file__File, max_bytes: int) -> list[byte]:
+    h: file__FileHelper = file__FileHelper()
+    return h.read_bytes_upto(f, max_bytes)
+
+def write_bytes(ref f: file__File, ref data: list[byte]) -> int:
+    h: file__FileHelper = file__FileHelper()
+    return h.write_bytes(f, data)
+
+def read_line(ref f: file__File) -> str:
+    h: file__FileHelper = file__FileHelper()
+    return h.read_line(f)
+
+def read_lines(ref f: file__File) -> list[str]:
+    h: file__FileHelper = file__FileHelper()
+    return h.read_lines(f)
+
+def read_byte(ref f: file__File) -> int:
+    return __fs_read_byte(f.handle)
+
+def write_byte(ref f: file__File, value: int) -> int:
+    return __fs_write_byte(f.handle, value)
+
+def flush(ref f: file__File) -> int:
+    return __fs_flush(f.handle)
+
+def tell(ref f: file__File) -> int64:
+    return __fs_tell(f.handle)
+
+# whence: 0 = from start, 1 = from current position, 2 = from end.
+def seek(ref f: file__File, offset: int64, whence: int) -> int:
+    return __fs_seek(f.handle, offset, whence)
+
+def seek_start(ref f: file__File, offset: int64) -> int:
+    return __fs_seek(f.handle, offset, 0)
+
+def seek_current(ref f: file__File, offset: int64) -> int:
+    return __fs_seek(f.handle, offset, 1)
+
+def seek_end(ref f: file__File, offset: int64) -> int:
+    return __fs_seek(f.handle, offset, 2)
+
+def rewind(ref f: file__File) -> int:
+    return __fs_seek(f.handle, int64(0), 0)
+
+def at_eof(ref f: file__File) -> bool:
+    if __fs_eof(f.handle) == 1:
+        return true
+    return false

@@ -1,0 +1,442 @@
+# `len` and `char_at` are BYTE-oriented: `str` is a NUL-terminated UTF-8 byte
+# buffer, so `len("é") == 2`. Use `char_len` / `char_code_at` / `char_str_at`
+# for codepoint-oriented access.
+
+def len(ref s: str) -> int:
+    return __strlen(s)
+
+def byte_len(ref s: str) -> int:
+    return __strlen(s)
+
+def concat(a: str, b: str) -> str:
+    return a + b
+
+def eq(ref a: str, ref b: str) -> int:
+    return __streq(a, b)
+
+def compare(ref a: str, ref b: str) -> int:
+    return __strcmp(a, b)
+
+def is_empty(ref s: str) -> int:
+    if __strlen(s) == 0:
+        return 1
+    return 0
+
+def char_at(ref s: str, i: int) -> int:
+    return __char_at(s, i)
+
+def byte_at(ref s: str, i: int) -> int:
+    return __char_at(s, i)
+
+def char_len(ref s: str) -> int:
+    return __grapheme_len(s)
+
+def char_code_at(ref s: str, index: int) -> int:
+    return __grapheme_at(s, index)
+
+def to_int(ref s: str) -> int:
+    return __str_to_int(s)
+
+def from_int(n: int) -> str:
+    return __int_to_str(n)
+
+class StrHelper:
+    def __init__(self) -> None:
+        pass
+
+    # A freshly allocated "". Callers of a str-returning stdlib function own the
+    # result, so returning a string *literal* would hand them a pointer into
+    # read-only module data that their drop glue would then try to free.
+    def empty(ref self) -> str:
+        a: str = ""
+        b: str = ""
+        return a + b
+
+    def substr(ref self, ref s: str, start: int, end: int) -> str:
+        slen: int = __strlen(s)
+        if start < 0:
+            start = 0
+        if end > slen:
+            end = slen
+        if start >= end:
+            return self.empty()
+        if start + 1 >= end:
+            return __chr(__char_at(s, start))
+        head: str = __chr(__char_at(s, start))
+        tail: str = self.substr(s, start + 1, end)
+        return head + tail
+
+    def concat_range(ref self, ref parts: list[str], idx: int, end: int) -> str:
+        if idx >= end:
+            return self.empty()
+        if idx + 1 >= end:
+            return self.substr(parts[idx], 0, __strlen(parts[idx]))
+        rest: str = self.concat_range(parts, idx + 1, end)
+        return parts[idx] + rest
+
+    def concat_parts(ref self, ref parts: list[str]) -> str:
+        return self.concat_range(parts, 0, len(parts))
+
+    def interleave_range(ref self, ref parts: list[str], idx: int, end: int, ref sep: str) -> str:
+        if idx >= end:
+            return self.empty()
+        if idx + 1 >= end:
+            return self.substr(parts[idx], 0, __strlen(parts[idx]))
+        sep_piece: str = __chr(__char_at(sep, 0))
+        tail: str = self.interleave_range(parts, idx + 1, end, sep)
+        with_sep: str = parts[idx] + sep_piece
+        return with_sep + tail
+
+    def interleave(ref self, ref parts: list[str], ref sep: str) -> str:
+        n: int = len(parts)
+        if n == 0:
+            return self.empty()
+        if n == 1:
+            return self.substr(parts[0], 0, __strlen(parts[0]))
+        return self.interleave_range(parts, 0, n, sep)
+
+    def find_text(ref self, ref s: str, ref needle: str, from_idx: int) -> int:
+        slen: int = __strlen(s)
+        nlen: int = __strlen(needle)
+        if nlen == 0:
+            return from_idx
+        max_start: int = slen - nlen
+        i: int = from_idx
+        while i <= max_start:
+            j: int = 0
+            ok: int = 1
+            while j < nlen:
+                if __char_at(s, i + j) != __char_at(needle, j):
+                    ok = 0
+                    j = nlen
+                else:
+                    j = j + 1
+            if ok == 1:
+                return i
+            i = i + 1
+        return 0 - 1
+
+    def matches_at(ref self, ref s: str, ref needle: str, pos: int) -> int:
+        nlen: int = __strlen(needle)
+        j: int = 0
+        while j < nlen:
+            if __char_at(s, pos + j) != __char_at(needle, j):
+                return 0
+            j = j + 1
+        return 1
+
+    def is_space(self, ch: int) -> int:
+        if ch == 32:
+            return 1
+        if ch == 9:
+            return 1
+        if ch == 10:
+            return 1
+        if ch == 13:
+            return 1
+        return 0
+
+    def lower_char(self, ch: int) -> int:
+        if ch >= 65:
+            if ch <= 90:
+                return ch + 32
+        return ch
+
+    def upper_char(self, ch: int) -> int:
+        if ch >= 97:
+            if ch <= 122:
+                return ch - 32
+        return ch
+
+    def repeat(ref self, ref s: str, n: int) -> str:
+        if n <= 0:
+            return self.empty()
+        slen: int = __strlen(s)
+        if slen == 0:
+            return self.empty()
+        unit: str = self.substr(s, 0, slen)
+        if n == 1:
+            return unit
+        more: str = self.repeat(s, n - 1)
+        return unit + more
+
+    def split(ref self, ref s: str, ref sep: str) -> list[str]:
+        result: list[str] = []
+        slen: int = __strlen(s)
+        seplen: int = __strlen(sep)
+        start: int = 0
+        i: int = 0
+        if seplen == 0:
+            if slen == 0:
+                return result
+            one: str = self.substr(s, 0, slen)
+            append(result, one)
+            return result
+        while i < slen:
+            if self.matches_at(s, sep, i) == 1:
+                piece: str = self.substr(s, start, i)
+                append(result, piece)
+                start = i + seplen
+                i = start
+            else:
+                i = i + 1
+        tail: str = self.substr(s, start, slen)
+        append(result, tail)
+        return result
+
+    def join(ref self, ref parts: list[str], ref sep: str) -> str:
+        return self.interleave(parts, sep)
+
+    def trim(ref self, ref s: str) -> str:
+        slen: int = __strlen(s)
+        start: int = 0
+        end: int = slen
+        scanning: int = 1
+        while scanning == 1:
+            if start >= end:
+                scanning = 0
+            else:
+                if self.is_space(__char_at(s, start)) == 1:
+                    start = start + 1
+                else:
+                    scanning = 0
+        scanning = 1
+        while scanning == 1:
+            if end <= start:
+                scanning = 0
+            else:
+                if self.is_space(__char_at(s, end - 1)) == 1:
+                    end = end - 1
+                else:
+                    scanning = 0
+        return self.substr(s, start, end)
+
+    def lstrip(ref self, ref s: str) -> str:
+        slen: int = __strlen(s)
+        start: int = 0
+        scanning: int = 1
+        while scanning == 1:
+            if start >= slen:
+                scanning = 0
+            else:
+                if self.is_space(__char_at(s, start)) == 1:
+                    start = start + 1
+                else:
+                    scanning = 0
+        return self.substr(s, start, slen)
+
+    def rstrip(ref self, ref s: str) -> str:
+        slen: int = __strlen(s)
+        end: int = slen
+        scanning: int = 1
+        while scanning == 1:
+            if end <= 0:
+                scanning = 0
+            else:
+                if self.is_space(__char_at(s, end - 1)) == 1:
+                    end = end - 1
+                else:
+                    scanning = 0
+        return self.substr(s, 0, end)
+
+    def to_lower(ref self, ref s: str) -> str:
+        return self.map_lower(s, 0, __strlen(s))
+
+    def map_lower(ref self, ref s: str, start: int, end: int) -> str:
+        if start >= end:
+            return self.empty()
+        if start + 1 >= end:
+            return __chr(self.lower_char(__char_at(s, start)))
+        head: str = __chr(self.lower_char(__char_at(s, start)))
+        tail: str = self.map_lower(s, start + 1, end)
+        return head + tail
+
+    def to_upper(ref self, ref s: str) -> str:
+        return self.map_upper(s, 0, __strlen(s))
+
+    def map_upper(ref self, ref s: str, start: int, end: int) -> str:
+        if start >= end:
+            return self.empty()
+        if start + 1 >= end:
+            return __chr(self.upper_char(__char_at(s, start)))
+        head: str = __chr(self.upper_char(__char_at(s, start)))
+        tail: str = self.map_upper(s, start + 1, end)
+        return head + tail
+
+    def starts_with(ref self, ref s: str, ref prefix: str) -> bool:
+        plen: int = __strlen(prefix)
+        slen: int = __strlen(s)
+        if plen > slen:
+            return false
+        if plen == 0:
+            return true
+        return self.matches_at(s, prefix, 0) == 1
+
+    def ends_with(ref self, ref s: str, ref suffix: str) -> bool:
+        slen: int = __strlen(s)
+        suflen: int = __strlen(suffix)
+        if suflen > slen:
+            return false
+        if suflen == 0:
+            return true
+        start: int = slen - suflen
+        return self.matches_at(s, suffix, start) == 1
+
+    def contains(ref self, ref s: str, ref needle: str) -> bool:
+        pos: int = self.find_text(s, needle, 0)
+        if pos >= 0:
+            return true
+        return false
+
+    def slice(ref self, ref s: str, start: int, end: int) -> str:
+        return self.substr(s, start, end)
+
+    def replace_from(ref self, ref s: str, ref old: str, ref new: str, i: int, end: int) -> str:
+        if i >= end:
+            return self.empty()
+        pos: int = self.find_text(s, old, i)
+        if pos < 0:
+            return self.substr(s, i, end)
+        before: str = self.substr(s, i, pos)
+        new_part: str = self.substr(new, 0, __strlen(new))
+        after: str = self.replace_from(s, old, new, pos + __strlen(old), end)
+        step: str = before + new_part
+        return step + after
+
+    def replace(ref self, ref s: str, ref old: str, ref new: str) -> str:
+        oldlen: int = __strlen(old)
+        if oldlen == 0:
+            return self.substr(s, 0, __strlen(s))
+        return self.replace_from(s, old, new, 0, __strlen(s))
+
+    # Byte index where `needle` starts, or -1. An empty needle matches at 0.
+    def index_of(ref self, ref s: str, ref needle: str) -> int:
+        return self.find_text(s, needle, 0)
+
+    def index_of_from(ref self, ref s: str, ref needle: str, from_idx: int) -> int:
+        start: int = from_idx
+        if start < 0:
+            start = 0
+        return self.find_text(s, needle, start)
+
+    def last_index_of(ref self, ref s: str, ref needle: str) -> int:
+        nlen: int = __strlen(needle)
+        slen: int = __strlen(s)
+        if nlen == 0:
+            return slen
+        found: int = 0 - 1
+        i: int = 0
+        while i <= slen - nlen:
+            pos: int = self.find_text(s, needle, i)
+            if pos < 0:
+                i = slen
+            else:
+                found = pos
+                i = pos + 1
+        return found
+
+    def encode_codepoint(ref self, cp: int) -> str:
+        if cp < 0:
+            return self.empty()
+        if cp < 128:
+            return __chr(cp)
+        if cp < 2048:
+            b0: str = __chr(192 + cp / 64)
+            b1: str = __chr(128 + __mod(cp, 64))
+            return b0 + b1
+        if cp < 65536:
+            c0: str = __chr(224 + cp / 4096)
+            c1: str = __chr(128 + __mod(cp / 64, 64))
+            c2: str = __chr(128 + __mod(cp, 64))
+            head: str = c0 + c1
+            return head + c2
+        d0: str = __chr(240 + cp / 262144)
+        d1: str = __chr(128 + __mod(cp / 4096, 64))
+        d2: str = __chr(128 + __mod(cp / 64, 64))
+        d3: str = __chr(128 + __mod(cp, 64))
+        part_a: str = d0 + d1
+        part_b: str = d2 + d3
+        return part_a + part_b
+
+    def char_str_at(ref self, ref s: str, index: int) -> str:
+        return self.encode_codepoint(__grapheme_at(s, index))
+
+def repeat(ref s: str, n: int) -> str:
+    h = str__StrHelper()
+    return h.repeat(s, n)
+
+def split(ref s: str, ref sep: str) -> list[str]:
+    h = str__StrHelper()
+    return h.split(s, sep)
+
+def join(ref parts: list[str], ref sep: str) -> str:
+    h = str__StrHelper()
+    return h.join(parts, sep)
+
+def trim(ref s: str) -> str:
+    h = str__StrHelper()
+    return h.trim(s)
+
+def lstrip(ref s: str) -> str:
+    h = str__StrHelper()
+    return h.lstrip(s)
+
+def rstrip(ref s: str) -> str:
+    h = str__StrHelper()
+    return h.rstrip(s)
+
+def to_lower(ref s: str) -> str:
+    h = str__StrHelper()
+    return h.to_lower(s)
+
+def to_upper(ref s: str) -> str:
+    h = str__StrHelper()
+    return h.to_upper(s)
+
+def starts_with(ref s: str, ref prefix: str) -> bool:
+    h = str__StrHelper()
+    return h.starts_with(s, prefix)
+
+def ends_with(ref s: str, ref suffix: str) -> bool:
+    h = str__StrHelper()
+    return h.ends_with(s, suffix)
+
+def contains(ref s: str, ref needle: str) -> bool:
+    h = str__StrHelper()
+    return h.contains(s, needle)
+
+def slice(ref s: str, start: int, end: int) -> str:
+    h = str__StrHelper()
+    return h.slice(s, start, end)
+
+def replace(ref s: str, ref old: str, ref new: str) -> str:
+    h = str__StrHelper()
+    return h.replace(s, old, new)
+
+# Byte index where `needle` starts, or -1 when absent.
+def index_of(ref s: str, ref needle: str) -> int:
+    h = str__StrHelper()
+    return h.index_of(s, needle)
+
+def index_of_from(ref s: str, ref needle: str, from_idx: int) -> int:
+    h = str__StrHelper()
+    return h.index_of_from(s, needle, from_idx)
+
+def last_index_of(ref s: str, ref needle: str) -> int:
+    h = str__StrHelper()
+    return h.last_index_of(s, needle)
+
+# Codepoint at codepoint index `index`, returned as a UTF-8 `str`.
+def char_str_at(ref s: str, index: int) -> str:
+    h = str__StrHelper()
+    return h.char_str_at(s, index)
+
+def encode_codepoint(cp: int) -> str:
+    h = str__StrHelper()
+    return h.encode_codepoint(cp)
+
+def from_int64(n: int64) -> str:
+    return __int64_to_str(n)
+
+def from_float64(x: float64) -> str:
+    return __float64_to_str(x)

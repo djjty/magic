@@ -1,0 +1,8 @@
+version = 2
+
+[packages.greet]
+version = "0.1.0"
+path = "C:/Users/U1114668/AppData/Local/Temp/pytest-of-U1114668/pytest-913/test_examples_tree_e2e0/packages/greet-0.1.0"
+source = "installed"
+depends_on = []
+requirements = ["0.1.0"]

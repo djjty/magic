@@ -1,0 +1,575 @@
+# Binary packing in the style of Python's `struct`.
+#
+# Format strings are an optional byte-order prefix followed by one or more type
+# codes:
+#
+#   prefix   `<` little-endian (also `=` / `@`), `>` / `!` big-endian
+#   integers b/B (1) h/H (2) i/I and l/L (4) q/Q (8); lowercase is signed
+#   floats   f (4, IEEE-754 binary32) d (8, IEEE-754 binary64)
+#   padding  x (1 zero byte, consumes no value)
+#
+# Integers travel as `int64` and floats one value at a time, so a record mixing
+# the two is assembled with append_int / append_float rather than one combined
+# call. `Q` with the high bit set wraps into a negative `int64`: Magic has no
+# unsigned 64-bit type.
+#
+# Float encoding is exact for normal values. Subnormals round toward zero, `f`
+# rounds its mantissa to nearest, and infinities/NaN are not representable
+# (packing saturates the exponent, unpacking returns a very large magnitude).
+
+class StructHelper:
+    def __init__(self) -> None:
+        pass
+
+    # --- format string parsing -----------------------------------------
+
+    # 1 when the first character is a byte-order prefix.
+    def prefix_len(ref self, ref fmt: str) -> int:
+        if __strlen(fmt) == 0:
+            return 0
+        first: int = __char_at(fmt, 0)
+        if first == 60:
+            return 1
+        if first == 62:
+            return 1
+        if first == 33:
+            return 1
+        if first == 61:
+            return 1
+        if first == 64:
+            return 1
+        return 0
+
+    # 1 for big-endian (`>` or `!`), 0 otherwise. Native order is little-endian
+    # on every target Magic currently supports.
+    def is_big_endian(ref self, ref fmt: str) -> int:
+        if __strlen(fmt) == 0:
+            return 0
+        first: int = __char_at(fmt, 0)
+        if first == 62:
+            return 1
+        if first == 33:
+            return 1
+        return 0
+
+    def code_size(ref self, code: int) -> int:
+        if code == 120:
+            return 1
+        if code == 98:
+            return 1
+        if code == 66:
+            return 1
+        if code == 104:
+            return 2
+        if code == 72:
+            return 2
+        if code == 105:
+            return 4
+        if code == 73:
+            return 4
+        if code == 108:
+            return 4
+        if code == 76:
+            return 4
+        if code == 113:
+            return 8
+        if code == 81:
+            return 8
+        if code == 102:
+            return 4
+        if code == 100:
+            return 8
+        return 0
+
+    def code_is_signed(ref self, code: int) -> int:
+        if code == 98:
+            return 1
+        if code == 104:
+            return 1
+        if code == 105:
+            return 1
+        if code == 108:
+            return 1
+        if code == 113:
+            return 1
+        return 0
+
+    def code_is_float(ref self, code: int) -> int:
+        if code == 102:
+            return 1
+        if code == 100:
+            return 1
+        return 0
+
+    def calc_size(ref self, ref fmt: str) -> int:
+        total: int = 0
+        i: int = self.prefix_len(fmt)
+        flen: int = __strlen(fmt)
+        while i < flen:
+            total = total + self.code_size(__char_at(fmt, i))
+            i = i + 1
+        return total
+
+    # --- integers -------------------------------------------------------
+
+    def pow256(ref self, k: int) -> int64:
+        p: int64 = int64(1)
+        i: int = 0
+        while i < k:
+            p = p * int64(256)
+            i = i + 1
+        return p
+
+    # Append the low `size` bytes of `value`'s two's-complement representation.
+    def append_int(ref self, mut out: list[byte], value: int64, size: int, big: int) -> int:
+        tmp: list[byte] = []
+        v: int64 = value
+        i: int = 0
+        while i < size:
+            rem: int64 = v - v / int64(256) * int64(256)
+            if rem < int64(0):
+                rem = rem + int64(256)
+            append(tmp, byte(int32(rem)))
+            v = (v - rem) / int64(256)
+            i = i + 1
+        if big == 1:
+            j: int = size - 1
+            while j >= 0:
+                append(out, tmp[j])
+                j = j - 1
+        else:
+            k: int = 0
+            while k < size:
+                append(out, tmp[k])
+                k = k + 1
+        return size
+
+    def read_int_at(ref self, ref bs: list[byte], offset: int, size: int, big: int, signed: int) -> int64:
+        if offset + size > len(bs):
+            return int64(0)
+        low: int64 = int64(0)
+        top: int = 0
+        i: int = 0
+        while i < size:
+            idx: int = offset + i
+            if big == 1:
+                idx = offset + size - 1 - i
+            value: int = int32(bs[idx])
+            if i == size - 1:
+                top = value
+            else:
+                low = low + int64(value) * self.pow256(i)
+            i = i + 1
+        adjusted: int = top
+        if signed == 1:
+            if top >= 128:
+                adjusted = top - 256
+        return low + int64(adjusted) * self.pow256(size - 1)
+
+    # --- IEEE-754 ------------------------------------------------------
+
+    # x / 2^e, with negative `e` meaning multiply. Exact: only powers of two.
+    def scale_pow2(ref self, x: float64, e: int) -> float64:
+        m: float64 = x
+        i: int = 0
+        if e >= 0:
+            while i < e:
+                m = m / float64(2.0)
+                i = i + 1
+        else:
+            while i < 0 - e:
+                m = m * float64(2.0)
+                i = i + 1
+        return m
+
+    # Unbiased exponent of a positive finite magnitude.
+    def exp_of(ref self, mag: float64) -> int:
+        e: int = 0
+        m: float64 = mag
+        while m >= float64(2.0):
+            m = m / float64(2.0)
+            e = e + 1
+        while m < float64(1.0):
+            m = m * float64(2.0)
+            e = e - 1
+        return e
+
+    def pow2_int64(ref self, k: int) -> int64:
+        p: int64 = int64(1)
+        i: int = 0
+        while i < k:
+            p = p * int64(2)
+            i = i + 1
+        return p
+
+    # One routine encodes both widths: binary32 is (23, 127) and binary64 is
+    # (52, 1023) for (mantissa bits, exponent bias).
+    def append_float(ref self, mut out: list[byte], value: float64, size: int, big: int) -> int:
+        mant_bits: int = 52
+        bias: int = 1023
+        if size == 4:
+            mant_bits = 23
+            bias = 127
+        max_exp: int = bias
+        min_exp: int = 1 - bias
+        mant_int_scale: int64 = self.pow2_int64(mant_bits)
+        mant_scale: float64 = self.int64_to_float(mant_int_scale)
+        sign: int = 0
+        mag: float64 = value
+        if value < float64(0.0):
+            sign = 1
+            mag = float64(0.0) - value
+        biased: int = 0
+        mant: int64 = int64(0)
+        if mag > float64(0.0):
+            e: int = self.exp_of(mag)
+            if e > max_exp:
+                biased = bias * 2 + 1
+            else:
+                if e < min_exp:
+                    sub: float64 = self.scale_pow2(mag, min_exp)
+                    sub_mant: int64 = int64(sub * mant_scale)
+                    mant = sub_mant
+                else:
+                    frac: float64 = self.scale_pow2(mag, e) - float64(1.0)
+                    rounded: int64 = int64(frac * mant_scale + float64(0.5))
+                    mant = rounded
+                    biased = e + bias
+                    if mant >= mant_int_scale:
+                        # Rounding carried into the exponent.
+                        carried: int64 = int64(0)
+                        mant = carried
+                        biased = biased + 1
+        bits: int64 = mant + int64(biased) * mant_int_scale
+        # Emit little-endian bytes of `bits`, folding the sign into the most
+        # significant one: adding a binary64 sign bit to `bits` would overflow
+        # int64.
+        tmp: list[byte] = []
+        v: int64 = bits
+        i: int = 0
+        while i < size:
+            rem: int64 = v - v / int64(256) * int64(256)
+            emitted: int = int32(rem)
+            if i == size - 1:
+                if sign == 1:
+                    emitted = emitted + 128
+            append(tmp, byte(emitted))
+            v = (v - rem) / int64(256)
+            i = i + 1
+        if big == 1:
+            j: int = size - 1
+            while j >= 0:
+                append(out, tmp[j])
+                j = j - 1
+        else:
+            k: int = 0
+            while k < size:
+                append(out, tmp[k])
+                k = k + 1
+        return size
+
+    def read_float_at(ref self, ref bs: list[byte], offset: int, size: int, big: int) -> float64:
+        if offset + size > len(bs):
+            return float64(0.0)
+        mant_bits: int = 52
+        bias: int = 1023
+        if size == 4:
+            mant_bits = 23
+            bias = 127
+        # Accumulate most-significant byte first, masking the sign bit out so
+        # `raw` stays a non-negative int64 even for a 64-bit pattern.
+        sign: int = 0
+        raw: int64 = int64(0)
+        i: int = size - 1
+        while i >= 0:
+            idx: int = offset + i
+            if big == 1:
+                idx = offset + size - 1 - i
+            piece: int = int32(bs[idx])
+            if i == size - 1:
+                if piece >= 128:
+                    sign = 1
+                    piece = piece - 128
+            raw = raw * int64(256) + int64(piece)
+            i = i - 1
+        mant_int_scale: int64 = self.pow2_int64(mant_bits)
+        biased: int = int32(raw / mant_int_scale)
+        mant: int64 = raw - int64(biased) * mant_int_scale
+        frac: float64 = self.int64_to_float(mant) / self.int64_to_float(mant_int_scale)
+        if biased == 0:
+            if mant == int64(0):
+                return float64(0.0)
+            sub: float64 = self.scale_pow2(frac, bias - 1)
+            if sign == 1:
+                return float64(0.0) - sub
+            return sub
+        if biased == bias * 2 + 1:
+            huge: float64 = self.scale_pow2(float64(1.0), 0 - (bias + 1))
+            if sign == 1:
+                return float64(0.0) - huge
+            return huge
+        value: float64 = self.scale_pow2(float64(1.0) + frac, bias - biased)
+        if sign == 1:
+            return float64(0.0) - value
+        return value
+
+    # int64 -> float64 without relying on a direct cast for the full range.
+    def int64_to_float(ref self, v: int64) -> float64:
+        out: float64 = float64(0.0)
+        rest: int64 = v
+        scale: float64 = float64(1.0)
+        while rest > int64(0):
+            digit: int64 = rest - rest / int64(256) * int64(256)
+            out = out + float64(int32(digit)) * scale
+            scale = scale * float64(256.0)
+            rest = (rest - digit) / int64(256)
+        return out
+
+    # --- multi-field pack / unpack --------------------------------------
+
+    def pack_int_list(ref self, ref fmt: str, ref values: list[int64]) -> list[byte]:
+        out: list[byte] = []
+        big: int = self.is_big_endian(fmt)
+        flen: int = __strlen(fmt)
+        i: int = self.prefix_len(fmt)
+        next_value: int = 0
+        while i < flen:
+            code: int = __char_at(fmt, i)
+            size: int = self.code_size(code)
+            if code == 120:
+                append(out, byte(0))
+            else:
+                if size > 0:
+                    if self.code_is_float(code) == 1:
+                        _pad: int = self.append_int(out, int64(0), size, big)
+                    else:
+                        item: int64 = int64(0)
+                        if next_value < len(values):
+                            item = values[next_value]
+                        _n: int = self.append_int(out, item, size, big)
+                        next_value = next_value + 1
+            i = i + 1
+        return out
+
+    def unpack_int_list(ref self, ref fmt: str, ref bs: list[byte]) -> list[int64]:
+        out: list[int64] = []
+        big: int = self.is_big_endian(fmt)
+        flen: int = __strlen(fmt)
+        i: int = self.prefix_len(fmt)
+        offset: int = 0
+        while i < flen:
+            code: int = __char_at(fmt, i)
+            size: int = self.code_size(code)
+            if code == 120:
+                offset = offset + 1
+            else:
+                if size > 0:
+                    if self.code_is_float(code) == 0:
+                        append(out, self.read_int_at(bs, offset, size, big, self.code_is_signed(code)))
+                    offset = offset + size
+            i = i + 1
+        return out
+
+    # Byte offset and width of the `index`-th item of `fmt` matching
+    # `want_float`; width 0 means "no such item".
+    def item_offset(ref self, ref fmt: str, index: int, want_float: int) -> int:
+        flen: int = __strlen(fmt)
+        i: int = self.prefix_len(fmt)
+        offset: int = 0
+        seen: int = 0
+        while i < flen:
+            code: int = __char_at(fmt, i)
+            size: int = self.code_size(code)
+            if code == 120:
+                offset = offset + 1
+            else:
+                if size > 0:
+                    if self.code_is_float(code) == want_float:
+                        if seen == index:
+                            return offset
+                        seen = seen + 1
+                    offset = offset + size
+            i = i + 1
+        return 0 - 1
+
+    def item_width(ref self, ref fmt: str, index: int, want_float: int) -> int:
+        flen: int = __strlen(fmt)
+        i: int = self.prefix_len(fmt)
+        seen: int = 0
+        while i < flen:
+            code: int = __char_at(fmt, i)
+            size: int = self.code_size(code)
+            if code != 120:
+                if size > 0:
+                    if self.code_is_float(code) == want_float:
+                        if seen == index:
+                            return size
+                        seen = seen + 1
+            i = i + 1
+        return 0
+
+    # --- legacy fixed-width helpers -------------------------------------
+
+    def pack_i32_le(ref self, n: int) -> list[byte]:
+        out: list[byte] = []
+        _n: int = self.append_int(out, int64(n), 4, 0)
+        return out
+
+    def unpack_i32_le(ref self, ref bs: list[byte]) -> int:
+        return int32(self.read_int_at(bs, 0, 4, 0, 1))
+
+    def pack_i64_le(ref self, n: int64) -> list[byte]:
+        out: list[byte] = []
+        _n: int = self.append_int(out, n, 8, 0)
+        return out
+
+    def unpack_i64_le(ref self, ref bs: list[byte]) -> int64:
+        return self.read_int_at(bs, 0, 8, 0, 1)
+
+    def pack_one_int(ref self, ref fmt: str, n: int64) -> list[byte]:
+        values: list[int64] = [n]
+        return self.pack_int_list(fmt, values)
+
+    def unpack_one_int(ref self, ref fmt: str, ref bs: list[byte]) -> int64:
+        big: int = self.is_big_endian(fmt)
+        start: int = self.prefix_len(fmt)
+        if start >= __strlen(fmt):
+            return int64(0)
+        code: int = __char_at(fmt, start)
+        size: int = self.code_size(code)
+        if size == 0:
+            return int64(0)
+        if self.code_is_float(code) == 1:
+            return int64(0)
+        return self.read_int_at(bs, 0, size, big, self.code_is_signed(code))
+
+    # Bytes for one float, using the first float code in `fmt` (default `d`).
+    def pack_one_float(ref self, ref fmt: str, x: float64) -> list[byte]:
+        out: list[byte] = []
+        size: int = self.item_width(fmt, 0, 1)
+        if size == 0:
+            size = 8
+        _n: int = self.append_float(out, x, size, self.is_big_endian(fmt))
+        return out
+
+    def unpack_float_index(ref self, ref fmt: str, ref bs: list[byte], index: int) -> float64:
+        size: int = self.item_width(fmt, index, 1)
+        if size == 0:
+            return float64(0.0)
+        offset: int = self.item_offset(fmt, index, 1)
+        if offset < 0:
+            return float64(0.0)
+        return self.read_float_at(bs, offset, size, self.is_big_endian(fmt))
+
+    def append_float_fmt(ref self, mut out: list[byte], ref fmt: str, x: float64) -> int:
+        size: int = self.item_width(fmt, 0, 1)
+        if size == 0:
+            size = 8
+        return self.append_float(out, x, size, self.is_big_endian(fmt))
+
+    def append_int_fmt(ref self, mut out: list[byte], ref fmt: str, n: int64) -> int:
+        size: int = self.item_width(fmt, 0, 0)
+        if size == 0:
+            size = 8
+        return self.append_int(out, n, size, self.is_big_endian(fmt))
+
+    def concat_into(ref self, mut dst: list[byte], ref src: list[byte]) -> int:
+        i: int = 0
+        while i < len(src):
+            append(dst, src[i])
+            i = i + 1
+        return len(src)
+
+# --- exported API -------------------------------------------------------
+
+def calcsize(ref fmt: str) -> int:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.calc_size(fmt)
+
+def pack_i32_le(n: int) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_i32_le(n)
+
+def unpack_i32_le(ref bs: list[byte]) -> int:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_i32_le(bs)
+
+def pack_i64_le(n: int64) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_i64_le(n)
+
+def unpack_i64_le(ref bs: list[byte]) -> int64:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_i64_le(bs)
+
+# Single-value integer pack; `fmt` may carry a byte-order prefix.
+def pack(ref fmt: str, n: int) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_one_int(fmt, int64(n))
+
+def pack64(ref fmt: str, n: int64) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_one_int(fmt, n)
+
+def unpack_i32(ref fmt: str, ref bs: list[byte]) -> int:
+    h: struct__StructHelper = struct__StructHelper()
+    return int32(h.unpack_one_int(fmt, bs))
+
+def unpack_i64(ref fmt: str, ref bs: list[byte]) -> int64:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_one_int(fmt, bs)
+
+# Multi-field integer pack / unpack. Float codes in `fmt` reserve their bytes
+# (written as zero) so offsets stay aligned with pack_floats.
+def pack_ints(ref fmt: str, ref values: list[int64]) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_int_list(fmt, values)
+
+def unpack_ints(ref fmt: str, ref bs: list[byte]) -> list[int64]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_int_list(fmt, bs)
+
+# Floats are packed one at a time: `list[float64]` cannot cross a Magic list
+# boundary yet (codegen sign-extends the double instead of reinterpreting it),
+# so a record mixing floats and integers is assembled with append_float /
+# append_int and read back with unpack_float_at / unpack_ints.
+def pack_float(ref fmt: str, x: float64) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_one_float(fmt, x)
+
+def unpack_float(ref fmt: str, ref bs: list[byte]) -> float64:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_float_index(fmt, bs, 0)
+
+# `index` counts only the float items in `fmt`.
+def unpack_float_at(ref fmt: str, ref bs: list[byte], index: int) -> float64:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_float_index(fmt, bs, index)
+
+def append_float(mut out: list[byte], ref fmt: str, x: float64) -> int:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.append_float_fmt(out, fmt, x)
+
+def append_int(mut out: list[byte], ref fmt: str, n: int64) -> int:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.append_int_fmt(out, fmt, n)
+
+def append_bytes(mut out: list[byte], ref src: list[byte]) -> int:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.concat_into(out, src)
+
+def pack_f64(x: float64) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_one_float("d", x)
+
+def unpack_f64(ref bs: list[byte]) -> float64:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_float_index("d", bs, 0)
+
+def pack_f32(x: float64) -> list[byte]:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.pack_one_float("f", x)
+
+def unpack_f32(ref bs: list[byte]) -> float64:
+    h: struct__StructHelper = struct__StructHelper()
+    return h.unpack_float_index("f", bs, 0)

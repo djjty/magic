@@ -1,0 +1,17 @@
+[workspace]
+authors = ["Danny <djjtykthy@126.com>"]
+channels = ["conda-forge"]
+name = "magic"
+platforms = ["win-64"]
+version = "0.2.0"
+
+[tasks]
+test = "pytest tests/ -v"
+
+[dependencies]
+python = "3.14.*"
+llvmlite = ">=0.48.0,<0.49"
+pytest = ">=8.0"
+
+[dependency-groups]
+dev = ["build", "hatchling"]

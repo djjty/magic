@@ -1,0 +1,416 @@
+import str
+
+class JsonValue:
+    kind: int
+    bval: bool
+    nval: float64
+    sval: str
+    comp: str
+
+    def __init__(self) -> None:
+        self.kind = 0
+        self.bval = false
+        self.nval = float64(0.0)
+        empty_a: str = ""
+        empty_b: str = ""
+        self.sval = empty_a + empty_b
+        empty_c: str = ""
+        empty_d: str = ""
+        self.comp = empty_c + empty_d
+
+class JsonParser:
+    src: str
+    pos: int
+    value: json__JsonValue
+    ok: int
+
+    def copy_from(ref self, ref s: str, idx: int) -> str:
+        slen: int = __strlen(s)
+        if idx >= slen:
+            empty_a: str = ""
+            empty_b: str = ""
+            return empty_a + empty_b
+        if idx + 1 >= slen:
+            return __chr(__char_at(s, idx))
+        head: str = __chr(__char_at(s, idx))
+        tail: str = self.copy_from(s, idx + 1)
+        return head + tail
+
+    def __init__(self, ref s: str) -> None:
+        self.src = self.copy_from(s, 0)
+        self.pos = 0
+        self.value = json__JsonValue()
+        self.ok = 0
+
+    def peek(ref self) -> int:
+        slen: int = __strlen(self.src)
+        if self.pos >= slen:
+            return 0
+        return __char_at(self.src, self.pos)
+
+    def advance(ref self) -> int:
+        self.pos = self.pos + 1
+        return 0
+
+    def is_ws(ref self, ch: int) -> int:
+        if ch == 32:
+            return 1
+        if ch == 9:
+            return 1
+        if ch == 10:
+            return 1
+        if ch == 13:
+            return 1
+        return 0
+
+    def skip_ws(ref self) -> int:
+        running: int = 1
+        while running == 1:
+            ch: int = self.peek()
+            if self.is_ws(ch) == 1:
+                _: int = self.advance()
+            else:
+                running = 0
+        return 0
+
+    def match_text(ref self, ref text: str) -> int:
+        tlen: int = __strlen(text)
+        slen: int = __strlen(self.src)
+        if self.pos + tlen > slen:
+            return 0
+        i: int = 0
+        while i < tlen:
+            if __char_at(self.src, self.pos + i) != __char_at(text, i):
+                return 0
+            i = i + 1
+        self.pos = self.pos + tlen
+        return 1
+
+    def skip_string(ref self) -> int:
+        if self.peek() != 34:
+            return 0
+        _: int = self.advance()
+        running: int = 1
+        while running == 1:
+            ch: int = self.peek()
+            slen: int = __strlen(self.src)
+            if self.pos >= slen:
+                running = 0
+            else:
+                if ch == 34:
+                    running = 0
+                else:
+                    if ch == 92:
+                        _: int = self.advance()
+                    _: int = self.advance()
+        if self.peek() == 34:
+            _: int = self.advance()
+        return 1
+
+    def is_number_char(ref self, ch: int) -> int:
+        if ch >= 48:
+            if ch <= 57:
+                return 1
+        if ch == 45:
+            return 1
+        if ch == 43:
+            return 1
+        if ch == 46:
+            return 1
+        if ch == 101:
+            return 1
+        if ch == 69:
+            return 1
+        return 0
+
+    def has_dot(ref self, ref num: str) -> int:
+        slen: int = __strlen(num)
+        i: int = 0
+        while i < slen:
+            if __char_at(num, i) == 46:
+                return 1
+            i = i + 1
+        return 0
+
+    def has_exp(ref self, ref num: str) -> int:
+        slen: int = __strlen(num)
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(num, i)
+            if ch == 101:
+                return 1
+            if ch == 69:
+                return 1
+            i = i + 1
+        return 0
+
+    def parse_null(ref self) -> int:
+        if self.match_text("null") == 0:
+            return 0
+        v: json__JsonValue = json__JsonValue()
+        v.kind = 0
+        self.value = v
+        return 1
+
+    def parse_true(ref self) -> int:
+        if self.match_text("true") == 0:
+            return 0
+        v: json__JsonValue = json__JsonValue()
+        v.kind = 1
+        v.bval = true
+        self.value = v
+        return 1
+
+    def parse_false(ref self) -> int:
+        if self.match_text("false") == 0:
+            return 0
+        v: json__JsonValue = json__JsonValue()
+        v.kind = 1
+        v.bval = false
+        self.value = v
+        return 1
+
+    def parse_string_body(ref self) -> str:
+        out: str = ""
+        running: int = 1
+        while running == 1:
+            ch: int = self.peek()
+            slen: int = __strlen(self.src)
+            if self.pos >= slen:
+                running = 0
+            else:
+                if ch == 34:
+                    running = 0
+                else:
+                    if ch == 92:
+                        _: int = self.advance()
+                        esc: int = self.peek()
+                        if esc == 34:
+                            step: str = out + "\""
+                            out = step
+                        else:
+                            if esc == 92:
+                                step2: str = out + "\\"
+                                out = step2
+                            else:
+                                if esc == 110:
+                                    step3: str = out + "\n"
+                                    out = step3
+                                else:
+                                    if esc == 116:
+                                        step4: str = out + "\t"
+                                        out = step4
+                                    else:
+                                        piece: str = __chr(esc)
+                                        step5: str = out + piece
+                                        out = step5
+                        _: int = self.advance()
+                    else:
+                        piece2: str = __chr(ch)
+                        step6: str = out + piece2
+                        out = step6
+                        _: int = self.advance()
+        return out
+
+    def parse_string(ref self) -> int:
+        if self.peek() != 34:
+            return 0
+        _: int = self.advance()
+        body: str = self.parse_string_body()
+        if self.peek() != 34:
+            return 0
+        _: int = self.advance()
+        v: json__JsonValue = json__JsonValue()
+        v.kind = 3
+        v.sval = self.copy_from(body, 0)
+        self.value = v
+        return 1
+
+    def parse_number(ref self) -> int:
+        start: int = self.pos
+        slen: int = __strlen(self.src)
+        i: int = self.pos
+        while i < slen:
+            ch: int = __char_at(self.src, i)
+            if self.is_number_char(ch) == 1:
+                i = i + 1
+            else:
+                i = slen
+        if i == start:
+            return 0
+        slice_part: str = str.slice(self.src, start, i)
+        num_str: str = self.copy_from(slice_part, 0)
+        self.pos = i
+        v: json__JsonValue = json__JsonValue()
+        v.kind = 2
+        if self.has_dot(num_str) == 1:
+            v.nval = __str_to_float64(num_str)
+        else:
+            if self.has_exp(num_str) == 1:
+                v.nval = __str_to_float64(num_str)
+            else:
+                v.nval = float64(__str_to_int64(num_str))
+        self.value = v
+        return 1
+
+    def scan_compound(ref self, open_ch: int, close_ch: int) -> int:
+        if self.peek() != open_ch:
+            return 0
+        start: int = self.pos
+        _: int = self.advance()
+        if self.peek() == close_ch:
+            _: int = self.advance()
+            v: json__JsonValue = json__JsonValue()
+            if open_ch == 91:
+                v.kind = 4
+                v.sval = "[]" + ""
+            else:
+                v.kind = 5
+                v.sval = "{}" + ""
+            self.value = v
+            return 1
+        depth: int = 1
+        running: int = 1
+        while running == 1:
+            ch: int = self.peek()
+            slen: int = __strlen(self.src)
+            if self.pos >= slen:
+                return 0
+            if ch == 34:
+                _: int = self.skip_string()
+            else:
+                if ch == open_ch:
+                    depth = depth + 1
+                    _: int = self.advance()
+                else:
+                    if ch == close_ch:
+                        depth = depth - 1
+                        _: int = self.advance()
+                        if depth == 0:
+                            running = 0
+                    else:
+                        _: int = self.advance()
+        end2: int = self.pos
+        raw2: str = str.slice(self.src, start, end2)
+        empty_l2: str = ""
+        comp2: str = empty_l2 + raw2
+        v2: json__JsonValue = json__JsonValue()
+        if open_ch == 91:
+            v2.kind = 4
+        else:
+            v2.kind = 5
+        v2.sval = comp2
+        self.value = v2
+        return 1
+
+    def parse_array(ref self) -> int:
+        return self.scan_compound(91, 93)
+
+    def parse_object(ref self) -> int:
+        return self.scan_compound(123, 125)
+
+    def parse_value(ref self) -> int:
+        _: int = self.skip_ws()
+        ch: int = self.peek()
+        if ch == 110:
+            return self.parse_null()
+        if ch == 116:
+            return self.parse_true()
+        if ch == 102:
+            return self.parse_false()
+        if ch == 34:
+            return self.parse_string()
+        if ch == 91:
+            return self.parse_array()
+        if ch == 123:
+            return self.parse_object()
+        return self.parse_number()
+
+    def parse(ref self) -> int:
+        _: int = self.skip_ws()
+        if self.parse_value() == 0:
+            return 0
+        _: int = self.skip_ws()
+        if self.pos != __strlen(self.src):
+            return 0
+        self.ok = 1
+        return 1
+
+class JsonHelper:
+    def __init__(self) -> None:
+        pass
+
+    def dump_string(ref self, ref s: str) -> str:
+        out: str = "\""
+        slen: int = __strlen(s)
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(s, i)
+            if ch == 34:
+                step: str = out + "\\\""
+                out = step
+            else:
+                if ch == 92:
+                    step2: str = out + "\\\\"
+                    out = step2
+                else:
+                    if ch == 10:
+                        step3: str = out + "\\n"
+                        out = step3
+                    else:
+                        if ch == 9:
+                            step4: str = out + "\\t"
+                            out = step4
+                        else:
+                            step5: str = out + __chr(ch)
+                            out = step5
+            i = i + 1
+        step6: str = out + "\""
+        return step6
+
+    def float_is_int(ref self, x: float64) -> int:
+        whole: float64 = __floor(x)
+        if whole == x:
+            return 1
+        return 0
+
+    def dump_number(ref self, ref v: json__JsonValue) -> str:
+        if self.float_is_int(v.nval) == 1:
+            as_int: int64 = int64(v.nval)
+            return __int64_to_str(as_int)
+        return __float64_to_str(v.nval)
+
+    def dump_value(ref self, ref v: json__JsonValue) -> str:
+        if v.kind == 0:
+            return "null" + ""
+        if v.kind == 1:
+            if v.bval:
+                return "true" + ""
+            return "false" + ""
+        if v.kind == 2:
+            return self.dump_number(v)
+        if v.kind == 3:
+            return self.dump_string(v.sval)
+        if v.kind == 4:
+            return v.sval + ""
+        if v.kind == 5:
+            return v.sval + ""
+        empty_a: str = ""
+        empty_b: str = ""
+        return empty_a + empty_b
+
+    def loads(ref self, ref s: str) -> json__JsonValue:
+        p: json__JsonParser = json__JsonParser(s)
+        _: int = p.parse()
+        return p.value
+
+    def dumps(ref self, ref v: json__JsonValue) -> str:
+        return self.dump_value(v)
+
+def loads(ref s: str) -> json__JsonValue:
+    h: json__JsonHelper = json__JsonHelper()
+    return h.loads(s)
+
+def dumps(ref v: json__JsonValue) -> str:
+    h: json__JsonHelper = json__JsonHelper()
+    return h.dumps(v)

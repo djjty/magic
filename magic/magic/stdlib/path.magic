@@ -1,0 +1,307 @@
+class PathHelper:
+    def __init__(self) -> None:
+        pass
+
+    def substr(ref self, ref p: str, start: int, end: int) -> str:
+        plen: int = __strlen(p)
+        if start < 0:
+            start = 0
+        if end > plen:
+            end = plen
+        if start >= end:
+            return ""
+        if start + 1 >= end:
+            return __chr(__char_at(p, start))
+        head: str = __chr(__char_at(p, start))
+        tail: str = self.substr(p, start + 1, end)
+        return head + tail
+
+    def concat_range(ref self, ref parts: list[str], idx: int, end: int) -> str:
+        if idx >= end:
+            return ""
+        if idx + 1 >= end:
+            return parts[idx]
+        rest: str = self.concat_range(parts, idx + 1, end)
+        return parts[idx] + rest
+
+    def concat_parts(ref self, ref parts: list[str]) -> str:
+        return self.concat_range(parts, 0, len(parts))
+
+    def interleave_range(ref self, ref parts: list[str], idx: int, end: int, ref sep: str) -> str:
+        if idx >= end:
+            return ""
+        if idx + 1 >= end:
+            return parts[idx]
+        sep_piece: str = __chr(__char_at(sep, 0))
+        tail: str = self.interleave_range(parts, idx + 1, end, sep)
+        with_sep: str = parts[idx] + sep_piece
+        return with_sep + tail
+
+    def join_parts(ref self, ref parts: list[str]) -> str:
+        n: int = len(parts)
+        return self.join_upto(parts, n)
+
+    def join_upto(ref self, ref parts: list[str], end: int) -> str:
+        if end <= 0:
+            return ""
+        result: str = parts[0]
+        idx: int = 1
+        while idx < end:
+            sep: str = self.sep_char()
+            piece: str = parts[idx]
+            step: str = result + sep
+            result = step + piece
+            idx = idx + 1
+        return result
+
+    def is_sep(self, ch: int) -> int:
+        if ch == 47:
+            return 1
+        if ch == 92:
+            return 1
+        return 0
+
+    def sep_char(self) -> str:
+        return "\\"
+
+    def has_drive(ref self, ref p: str) -> int:
+        plen: int = __strlen(p)
+        if plen >= 2:
+            c0: int = __char_at(p, 0)
+            c1: int = __char_at(p, 1)
+            if c1 == 58:
+                if c0 >= 65:
+                    if c0 <= 90:
+                        return 1
+                if c0 >= 97:
+                    if c0 <= 122:
+                        return 1
+        return 0
+
+    def is_abs(ref self, ref p: str) -> bool:
+        plen: int = __strlen(p)
+        if plen == 0:
+            return false
+        if self.is_sep(__char_at(p, 0)) == 1:
+            return true
+        if self.has_drive(p) == 1:
+            return true
+        return false
+
+    def last_sep(ref self, ref p: str) -> int:
+        plen: int = __strlen(p)
+        i: int = plen - 1
+        while i >= 0:
+            if self.is_sep(__char_at(p, i)) == 1:
+                return i
+            i = i - 1
+        return 0 - 1
+
+    def trim_trailing_seps(ref self, ref p: str) -> str:
+        plen: int = __strlen(p)
+        end: int = plen
+        scanning: int = 1
+        while scanning == 1:
+            if end <= 0:
+                scanning = 0
+            else:
+                if self.is_sep(__char_at(p, end - 1)) == 1:
+                    end = end - 1
+                else:
+                    scanning = 0
+        if end == 0:
+            if plen > 0:
+                if self.is_sep(__char_at(p, 0)) == 1:
+                    return __chr(__char_at(p, 0))
+            return ""
+        return self.substr(p, 0, end)
+
+    def trim_leading_seps(ref self, ref p: str) -> str:
+        plen: int = __strlen(p)
+        start: int = 0
+        scanning: int = 1
+        while scanning == 1:
+            if start >= plen:
+                scanning = 0
+            else:
+                if self.is_sep(__char_at(p, start)) == 1:
+                    start = start + 1
+                else:
+                    scanning = 0
+        return self.substr(p, start, plen)
+
+    def join2(ref self, ref a: str, ref b: str) -> str:
+        blen: int = __strlen(b)
+        alen: int = __strlen(a)
+        if blen == 0:
+            return self.substr(a, 0, alen)
+        if alen == 0:
+            return self.substr(b, 0, blen)
+        if self.is_abs(b):
+            return self.substr(b, 0, blen)
+        a2: str = self.trim_trailing_seps(a)
+        b2: str = self.trim_leading_seps(b)
+        a2len: int = __strlen(a2)
+        if a2len == 0:
+            return b2
+        if self.is_sep(__char_at(a2, a2len - 1)) == 1:
+            return a2 + b2
+        sep: str = self.sep_char()
+        step: str = a2 + sep
+        return step + b2
+
+    def basename(ref self, ref p: str) -> str:
+        trimmed: str = self.trim_trailing_seps(p)
+        tlen: int = __strlen(trimmed)
+        if tlen == 0:
+            return ""
+        last: int = self.last_sep(trimmed)
+        if last < 0:
+            return trimmed
+        return self.substr(trimmed, last + 1, tlen)
+
+    def dirname(ref self, ref p: str) -> str:
+        trimmed: str = self.trim_trailing_seps(p)
+        tlen: int = __strlen(trimmed)
+        if tlen == 0:
+            empty: str = ""
+            return empty
+        last: int = self.last_sep(trimmed)
+        if last < 0:
+            if self.is_abs(trimmed):
+                return trimmed
+            empty2: str = ""
+            return empty2
+        if last == 0:
+            return __chr(__char_at(trimmed, 0))
+        if self.has_drive(trimmed) == 1:
+            if last == 2:
+                if self.is_sep(__char_at(trimmed, 2)) == 1:
+                    prefix: str = self.substr(trimmed, 0, 3)
+                    return prefix
+        return self.substr(trimmed, 0, last)
+
+    def ext(ref self, ref p: str) -> str:
+        base: str = self.basename(p)
+        blen: int = __strlen(base)
+        if blen == 0:
+            return ""
+        dot: int = 0 - 1
+        i: int = blen - 1
+        while i >= 0:
+            ch: int = __char_at(base, i)
+            if ch == 46:
+                dot = i
+                i = 0 - 1
+            else:
+                if self.is_sep(ch) == 1:
+                    i = 0 - 1
+                else:
+                    i = i - 1
+        if dot < 0:
+            return ""
+        if dot == 0:
+            return ""
+        return self.substr(base, dot, blen)
+
+    def pop_segment(ref self, ref body: str) -> str:
+        blen: int = __strlen(body)
+        if blen == 0:
+            return ""
+        last: int = self.last_sep(body)
+        if last < 0:
+            return ""
+        return self.substr(body, 0, last)
+
+    def append_segment(ref self, ref body: str, ref comp: str) -> str:
+        blen: int = __strlen(body)
+        if blen == 0:
+            return self.substr(comp, 0, __strlen(comp))
+        head: str = self.substr(body, 0, blen)
+        sep: str = self.sep_char()
+        step: str = head + sep
+        tail: str = self.substr(comp, 0, __strlen(comp))
+        return step + tail
+
+    def norm(ref self, ref p: str) -> str:
+        plen: int = __strlen(p)
+        if plen == 0:
+            return ""
+        prefix: str = ""
+        start: int = 0
+        if self.has_drive(p) == 1:
+            if plen > 2:
+                if self.is_sep(__char_at(p, 2)) == 1:
+                    prefix = self.substr(p, 0, 3)
+                    start = 3
+                else:
+                    prefix = self.substr(p, 0, 2)
+                    start = 2
+            else:
+                prefix = self.substr(p, 0, 2)
+                start = 2
+        else:
+            if self.is_sep(__char_at(p, 0)) == 1:
+                prefix = self.sep_char()
+                start = 1
+        body: str = ""
+        i: int = start
+        comp_start: int = start
+        while i <= plen:
+            at_end: int = 0
+            if i == plen:
+                at_end = 1
+            is_sep_here: int = 0
+            if i < plen:
+                if self.is_sep(__char_at(p, i)) == 1:
+                    is_sep_here = 1
+            if at_end == 1:
+                is_sep_here = 1
+            if is_sep_here == 1:
+                if comp_start < i:
+                    comp: str = self.substr(p, comp_start, i)
+                    if __streq(comp, ".") == 0:
+                        if __streq(comp, "..") == 0:
+                            next_body: str = self.append_segment(body, comp)
+                            body = next_body
+                        else:
+                            shorter: str = self.pop_segment(body)
+                            body = shorter
+                if i < plen:
+                    comp_start = i + 1
+                i = i + 1
+            else:
+                i = i + 1
+        if __strlen(prefix) == 0:
+            return body
+        if __strlen(body) == 0:
+            return prefix
+        if self.is_sep(__char_at(prefix, __strlen(prefix) - 1)) == 1:
+            return prefix + body
+        sep3: str = self.sep_char()
+        mid: str = prefix + sep3
+        return mid + body
+
+def join(ref a: str, ref b: str) -> str:
+    h = path__PathHelper()
+    return h.join2(a, b)
+
+def norm(ref p: str) -> str:
+    h = path__PathHelper()
+    return h.norm(p)
+
+def basename(ref p: str) -> str:
+    h = path__PathHelper()
+    return h.basename(p)
+
+def dirname(ref p: str) -> str:
+    h = path__PathHelper()
+    return h.dirname(p)
+
+def ext(ref p: str) -> str:
+    h = path__PathHelper()
+    return h.ext(p)
+
+def is_abs(ref p: str) -> bool:
+    h = path__PathHelper()
+    return h.is_abs(p)

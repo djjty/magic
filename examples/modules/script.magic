@@ -1,0 +1,3 @@
+print("top-level")
+x: int = 40 + 2
+print(x)

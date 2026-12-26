@@ -1,0 +1,670 @@
+# Basic collections (concrete types + list-backed maps; Rc linked structures deferred).
+
+private def _new_map(key_kind: int, val_kind: int) -> int64:
+    return __map_new(key_kind, val_kind)
+
+private def _new_set(elem_kind: int) -> int64:
+    return __set_new(elem_kind)
+
+class CollectionsHelper:
+    def __init__(self) -> None:
+        pass
+
+    def find_str_index(ref self, ref keys: list[str], ref key: str) -> int:
+        i: int = 0
+        while i < len(keys):
+            if __streq(keys[i], key) == 1:
+                return i
+            i = i + 1
+        return 0 - 1
+
+    def find_int_index(ref self, ref items: list[int], value: int) -> int:
+        i: int = 0
+        while i < len(items):
+            if items[i] == value:
+                return i
+            i = i + 1
+        return 0 - 1
+
+    def copy_str(ref self, ref s: str) -> str:
+        return self.copy_range(s, 0, __strlen(s))
+
+    def copy_range(ref self, ref s: str, start: int, end: int) -> str:
+        if start >= end:
+            empty_a: str = ""
+            empty_b: str = ""
+            return empty_a + empty_b
+        if start + 1 >= end:
+            return __chr(__char_at(s, start))
+        head: str = __chr(__char_at(s, start))
+        tail: str = self.copy_range(s, start + 1, end)
+        return head + tail
+
+    def fill_int_without(ref self, mut out: list[int], ref src: list[int], skip: int) -> int:
+        i: int = 0
+        while i < len(src):
+            if i != skip:
+                append(out, src[i])
+            i = i + 1
+        return 0
+
+    def fill_str_without(ref self, mut out: list[str], ref src: list[str], skip: int) -> int:
+        i: int = 0
+        while i < len(src):
+            if i != skip:
+                append(out, src[i])
+            i = i + 1
+        return 0
+
+    def fill_int_trunc(ref self, mut out: list[int], ref src: list[int], new_len: int) -> int:
+        i: int = 0
+        while i < new_len:
+            append(out, src[i])
+            i = i + 1
+        return 0
+
+    def fill_int_replace(ref self, mut out: list[int], ref src: list[int], idx: int, value: int) -> int:
+        i: int = 0
+        while i < len(src):
+            if i == idx:
+                append(out, value)
+            else:
+                append(out, src[i])
+            i = i + 1
+        return 0
+
+    def fill_str_replace(ref self, mut out: list[str], ref src: list[str], idx: int, ref value: str) -> int:
+        i: int = 0
+        while i < len(src):
+            if i == idx:
+                append(out, value)
+            else:
+                append(out, src[i])
+            i = i + 1
+        return 0
+
+    def fill_int_insert(ref self, mut out: list[int], ref src: list[int], pos: int, value: int) -> int:
+        i: int = 0
+        while i < pos:
+            append(out, src[i])
+            i = i + 1
+        append(out, value)
+        while i < len(src):
+            append(out, src[i])
+            i = i + 1
+        return 0
+
+    def heap_sift_up(ref self, mut data: list[int], idx: int) -> int:
+        cur: int = idx
+        while cur > 0:
+            parent: int = (cur - 1) / 2
+            cur_val: int = data[cur]
+            parent_val: int = data[parent]
+            if cur_val >= parent_val:
+                cur = 0
+            else:
+                data[cur] = parent_val
+                data[parent] = cur_val
+                cur = parent
+        return 0
+
+    def heap_sift_down(ref self, mut data: list[int], idx: int) -> int:
+        cur: int = idx
+        n: int = len(data)
+        running: int = 1
+        while running == 1:
+            left: int = cur * 2 + 1
+            right: int = left + 1
+            smallest: int = cur
+            if left < n:
+                left_val: int = data[left]
+                smallest_val: int = data[smallest]
+                if left_val < smallest_val:
+                    smallest = left
+            if right < n:
+                right_val: int = data[right]
+                smallest_val2: int = data[smallest]
+                if right_val < smallest_val2:
+                    smallest = right
+            if smallest == cur:
+                running = 0
+            else:
+                cur_val: int = data[cur]
+                swap_val: int = data[smallest]
+                data[cur] = swap_val
+                data[smallest] = cur_val
+                cur = smallest
+        return 0
+
+    def bst_contains(ref self, ref items: list[int], value: int) -> int:
+        lo: int = 0
+        hi: int = len(items) - 1
+        while lo <= hi:
+            mid: int = lo + (hi - lo) / 2
+            if items[mid] == value:
+                return 1
+            if items[mid] < value:
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        return 0
+
+    def bst_insert_pos(ref self, ref items: list[int], value: int) -> int:
+        lo: int = 0
+        hi: int = len(items)
+        while lo < hi:
+            mid: int = lo + (hi - lo) / 2
+            if items[mid] < value:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo
+
+
+class DequeInt:
+    buf: list[int]
+    head: int
+    tail: int
+
+    def __init__(self) -> None:
+        self.buf = []
+        self.head = 0
+        self.tail = 0
+
+    def is_empty(self) -> int:
+        if self.head == self.tail:
+            return 1
+        return 0
+
+    def len(self) -> int:
+        return self.tail - self.head
+
+    def push_back(self, v: int) -> None:
+        append(self.buf, v)
+        self.tail = self.tail + 1
+
+    def push_front(self, v: int) -> None:
+        if self.head > 0:
+            self.head = self.head - 1
+            h: collections__CollectionsHelper = collections__CollectionsHelper()
+            new_buf: list[int] = []
+            _: int = h.fill_int_replace(new_buf, self.buf, self.head, v)
+            self.buf = new_buf
+        else:
+            new_buf: list[int] = []
+            append(new_buf, v)
+            i: int = self.head
+            while i < self.tail:
+                append(new_buf, self.buf[i])
+                i = i + 1
+            new_tail: int = len(new_buf)
+            self.buf = new_buf
+            self.head = 0
+            self.tail = new_tail
+
+    def pop_front(self) -> int:
+        v: int = self.buf[self.head]
+        self.head = self.head + 1
+        return v
+
+    def pop_back(self) -> int:
+        self.tail = self.tail - 1
+        v: int = self.buf[self.tail]
+        return v
+
+
+class SetInt:
+    items: list[int]
+
+    def __init__(self) -> None:
+        self.items = []
+
+    def len(self) -> int:
+        return len(self.items)
+
+    def add(self, value: int) -> None:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_int_index(self.items, value)
+        if idx >= 0:
+            return
+        append(self.items, value)
+
+    def contains(self, value: int) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_int_index(self.items, value)
+        if idx >= 0:
+            return 1
+        return 0
+
+    def remove(self, value: int) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_int_index(self.items, value)
+        if idx < 0:
+            return 0
+        new_items: list[int] = []
+        _: int = h.fill_int_without(new_items, self.items, idx)
+        self.items = new_items
+        return 1
+
+
+class SetStr:
+    items: list[str]
+
+    def __init__(self) -> None:
+        self.items = []
+
+    def len(self) -> int:
+        return len(self.items)
+
+    def add(self, ref value: str) -> None:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.items, value)
+        if idx >= 0:
+            return
+        stored: str = h.copy_str(value)
+        append(self.items, stored)
+
+    def contains(self, ref value: str) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.items, value)
+        if idx >= 0:
+            return 1
+        return 0
+
+    def remove(self, ref value: str) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.items, value)
+        if idx < 0:
+            return 0
+        new_items: list[str] = []
+        _: int = h.fill_str_without(new_items, self.items, idx)
+        self.items = new_items
+        return 1
+
+
+class MapStrStr:
+    keys: list[str]
+    vals: list[str]
+
+    def __init__(self) -> None:
+        self.keys = []
+        self.vals = []
+
+    def len(self) -> int:
+        return len(self.keys)
+
+    def has(self, ref key: str) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        if idx >= 0:
+            return 1
+        return 0
+
+    def set(self, ref key: str, ref value: str) -> None:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        kcopy: str = h.copy_str(key)
+        vcopy: str = h.copy_str(value)
+        if idx >= 0:
+            new_vals: list[str] = []
+            _: int = h.fill_str_replace(new_vals, self.vals, idx, vcopy)
+            self.vals = new_vals
+            return
+        append(self.keys, kcopy)
+        append(self.vals, vcopy)
+
+    def get(self, ref key: str) -> str:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        if idx < 0:
+            empty_a: str = ""
+            empty_b: str = ""
+            return empty_a + empty_b
+        return h.copy_str(self.vals[idx])
+
+    def remove(self, ref key: str) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        if idx < 0:
+            return 0
+        new_keys: list[str] = []
+        new_vals: list[str] = []
+        _: int = h.fill_str_without(new_keys, self.keys, idx)
+        _: int = h.fill_str_without(new_vals, self.vals, idx)
+        self.keys = new_keys
+        self.vals = new_vals
+        return 1
+
+
+class MapStrInt:
+    keys: list[str]
+    vals: list[int]
+
+    def __init__(self) -> None:
+        self.keys = []
+        self.vals = []
+
+    def len(self) -> int:
+        return len(self.keys)
+
+    def has(self, ref key: str) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        if idx >= 0:
+            return 1
+        return 0
+
+    def set(self, ref key: str, value: int) -> None:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        kcopy: str = h.copy_str(key)
+        if idx >= 0:
+            new_vals: list[int] = []
+            _: int = h.fill_int_replace(new_vals, self.vals, idx, value)
+            self.vals = new_vals
+            return
+        append(self.keys, kcopy)
+        append(self.vals, value)
+
+    def get(self, ref key: str) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        if idx < 0:
+            return 0
+        return self.vals[idx]
+
+    def remove(self, ref key: str) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_str_index(self.keys, key)
+        if idx < 0:
+            return 0
+        new_keys: list[str] = []
+        new_vals: list[int] = []
+        _: int = h.fill_str_without(new_keys, self.keys, idx)
+        _: int = h.fill_int_without(new_vals, self.vals, idx)
+        self.keys = new_keys
+        self.vals = new_vals
+        return 1
+
+
+class StackInt:
+    items: list[int]
+
+    def __init__(self) -> None:
+        self.items = []
+
+    def len(self) -> int:
+        return len(self.items)
+
+    def push(self, v: int) -> None:
+        append(self.items, v)
+
+    def pop(self) -> int:
+        last: int = len(self.items) - 1
+        v: int = self.items[last]
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        new_items: list[int] = []
+        _: int = h.fill_int_trunc(new_items, self.items, last)
+        self.items = new_items
+        return v
+
+    def peek(self) -> int:
+        last: int = len(self.items) - 1
+        return self.items[last]
+
+
+class MinHeap:
+    data: list[int]
+
+    def __init__(self) -> None:
+        self.data = []
+
+    def len(self) -> int:
+        return len(self.data)
+
+    def push(self, v: int) -> None:
+        data: list[int] = self.data
+        append(data, v)
+        last: int = len(data) - 1
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        _: int = h.heap_sift_up(data, last)
+        self.data = data
+
+    def peek_min(self) -> int:
+        return self.data[0]
+
+    def pop_min(self) -> int:
+        data: list[int] = self.data
+        mn: int = data[0]
+        last: int = len(data) - 1
+        if last == 0:
+            self.data = []
+            return mn
+        last_val: int = data[last]
+        data[0] = last_val
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        new_data: list[int] = []
+        _: int = h.fill_int_trunc(new_data, data, last)
+        _: int = h.heap_sift_down(new_data, 0)
+        self.data = new_data
+        return mn
+
+
+class LinkedListInt:
+    items: list[int]
+
+    def __init__(self) -> None:
+        self.items = []
+
+    def len(self) -> int:
+        return len(self.items)
+
+    def is_empty(self) -> int:
+        if len(self.items) == 0:
+            return 1
+        return 0
+
+    def push_back(self, v: int) -> None:
+        append(self.items, v)
+
+    def push_front(self, v: int) -> None:
+        new_items: list[int] = []
+        append(new_items, v)
+        i: int = 0
+        while i < len(self.items):
+            append(new_items, self.items[i])
+            i = i + 1
+        self.items = new_items
+
+    def pop_front(self) -> int:
+        v: int = self.items[0]
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        new_items: list[int] = []
+        _: int = h.fill_int_without(new_items, self.items, 0)
+        self.items = new_items
+        return v
+
+    def pop_back(self) -> int:
+        last: int = len(self.items) - 1
+        v: int = self.items[last]
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        new_items: list[int] = []
+        _: int = h.fill_int_trunc(new_items, self.items, last)
+        self.items = new_items
+        return v
+
+    def contains(self, value: int) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        idx: int = h.find_int_index(self.items, value)
+        if idx >= 0:
+            return 1
+        return 0
+
+
+class BSTInt:
+    items: list[int]
+
+    def __init__(self) -> None:
+        self.items = []
+
+    def len(self) -> int:
+        return len(self.items)
+
+    def contains(self, value: int) -> int:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        return h.bst_contains(self.items, value)
+
+    def insert(self, value: int) -> None:
+        h: collections__CollectionsHelper = collections__CollectionsHelper()
+        if h.bst_contains(self.items, value) == 1:
+            return
+        pos: int = h.bst_insert_pos(self.items, value)
+        new_items: list[int] = []
+        _: int = h.fill_int_insert(new_items, self.items, pos, value)
+        self.items = new_items
+
+
+class HashMapStrInt:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = _new_map(1, 0)
+
+    def len(self) -> int:
+        return __map_len(self.handle)
+
+    def has(self, ref key: str) -> int:
+        return __map_has_str(self.handle, key)
+
+    def set(self, ref key: str, value: int) -> None:
+        _: int = __map_set_str_int(self.handle, key, value)
+
+    def get(self, ref key: str) -> int:
+        return __map_get_str_int(self.handle, key, 0)
+
+    def remove(self, ref key: str) -> int:
+        return __map_remove_str(self.handle, key)
+
+
+class HashMapStrStr:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = _new_map(1, 1)
+
+    def len(self) -> int:
+        return __map_len(self.handle)
+
+    def has(self, ref key: str) -> int:
+        return __map_has_str(self.handle, key)
+
+    def set(self, ref key: str, ref value: str) -> None:
+        _: int = __map_set_str_str(self.handle, key, value)
+
+    def get(self, ref key: str) -> str:
+        empty_a: str = ""
+        empty_b: str = ""
+        default_val: str = empty_a + empty_b
+        return __map_get_str_str(self.handle, key, default_val)
+
+    def remove(self, ref key: str) -> int:
+        return __map_remove_str(self.handle, key)
+
+
+class HashMapIntInt:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = _new_map(0, 0)
+
+    def len(self) -> int:
+        return __map_len(self.handle)
+
+    def has(self, key: int) -> int:
+        return __map_has_int(self.handle, key)
+
+    def set(self, key: int, value: int) -> None:
+        _: int = __map_set_int_int(self.handle, key, value)
+
+    def get(self, key: int) -> int:
+        return __map_get_int_int(self.handle, key, 0)
+
+    def remove(self, key: int) -> int:
+        return __map_remove_int(self.handle, key)
+
+
+class HashMapIntStr:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = _new_map(0, 1)
+
+    def len(self) -> int:
+        return __map_len(self.handle)
+
+    def has(self, key: int) -> int:
+        return __map_has_int(self.handle, key)
+
+    def set(self, key: int, ref value: str) -> None:
+        _: int = __map_set_int_str(self.handle, key, value)
+
+    def get(self, key: int) -> str:
+        empty_a: str = ""
+        empty_b: str = ""
+        default_val: str = empty_a + empty_b
+        return __map_get_int_str(self.handle, key, default_val)
+
+    def remove(self, key: int) -> int:
+        return __map_remove_int(self.handle, key)
+
+
+class HashSetInt:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = _new_set(0)
+
+    def len(self) -> int:
+        return __set_len(self.handle)
+
+    def add(self, value: int) -> None:
+        __set_add_int(self.handle, value)
+
+    def contains(self, value: int) -> int:
+        return __set_contains_int(self.handle, value)
+
+    def remove(self, value: int) -> int:
+        return __set_remove_int(self.handle, value)
+
+
+class HashSetStr:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = _new_set(1)
+
+    def len(self) -> int:
+        return __set_len(self.handle)
+
+    def add(self, ref value: str) -> None:
+        __set_add_str(self.handle, value)
+
+    def contains(self, ref value: str) -> int:
+        return __set_contains_str(self.handle, value)
+
+    def remove(self, ref value: str) -> int:
+        return __set_remove_str(self.handle, value)
+
+
+class HashMap[K, V]:
+    handle: int64
+
+    def __init__(self) -> None:
+        pass
+
+
+class Set[T]:
+    handle: int64
+
+    def __init__(self) -> None:
+        pass

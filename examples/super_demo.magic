@@ -1,0 +1,16 @@
+class Animal:
+    name: int
+
+    def __init__(self, n: int) -> None:
+        self.name = n
+
+    def speak(self) -> int:
+        return self.name
+
+class Dog(Animal):
+    def speak(self) -> int:
+        return super().speak() + 1
+
+def main():
+    d = Dog(5)
+    return d.speak()

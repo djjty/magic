@@ -1,0 +1,16 @@
+def identity[T](x: T) -> T:
+    return x
+
+class Box[T]:
+    value: T
+
+    def __init__(self, v: T) -> None:
+        self.value = v
+
+    def get(self) -> T:
+        return self.value
+
+def main():
+    i: int = identity(42)
+    b = Box("hi")
+    return i + str.len(b.get())

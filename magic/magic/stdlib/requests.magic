@@ -1,0 +1,60 @@
+class RequestsHelper:
+    def __init__(self) -> None:
+        pass
+
+    def crlf(ref self) -> str:
+        cr: str = __chr(13)
+        lf: str = __chr(10)
+        return cr + lf
+
+    def join_loop(ref self, ref headers: list[str], idx: int, acc: str) -> str:
+        if idx >= len(headers):
+            tail: str = self.crlf()
+            return acc + tail
+        line: str = headers[idx]
+        sep: str = self.crlf()
+        step: str = acc + sep
+        next_acc: str = step + line
+        return self.join_loop(headers, idx + 1, next_acc)
+
+    def join_headers(ref self, ref headers: list[str]) -> str:
+        if len(headers) == 0:
+            empty_a: str = ""
+            empty_b: str = ""
+            return empty_a + empty_b
+        first: str = headers[0]
+        return self.join_loop(headers, 1, first)
+
+def get(url: str) -> str:
+    return __http_get(url)
+
+def post(ref url: str, ref body: str) -> str:
+    return __http_post(url, body)
+
+def get_with_headers(ref url: str, ref headers: list[str]) -> str:
+    h: requests__RequestsHelper = requests__RequestsHelper()
+    hdrs: str = h.join_headers(headers)
+    return __http_get_ex(url, hdrs, 0)
+
+def get_timeout(ref url: str, timeout_ms: int) -> str:
+    empty_a: str = ""
+    empty_b: str = ""
+    hdrs: str = empty_a + empty_b
+    return __http_get_ex(url, hdrs, timeout_ms)
+
+# get()/post() return a diagnostic string when the request fails, which a server
+# could also have sent as a body. last_error() is the authoritative signal: 0
+# means the returned string really is the response body.
+def last_error() -> int:
+    return __http_last_error()
+
+def ok() -> bool:
+    return __http_last_error() == 0
+
+# HTTP status line code of the last request, 0 when no response was parsed.
+def last_status() -> int:
+    return __http_last_status()
+
+# 1 when this build links a TLS backend and https:// URLs are usable.
+def tls_available() -> int:
+    return __https_available()

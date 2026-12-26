@@ -1,0 +1,18 @@
+import arena
+
+def identity[T](value: T) -> T:
+    return value
+
+def smoke_value() -> int:
+    base: int = identity[int](35)
+    a: arena.Arena = arena.Arena()
+    word: arena.ArenaStr = a.alloc_str("magic")
+    adjust: fn(int) -> int = fn(extra: int) => base + extra
+    result: int = adjust(word.len() + 2)
+    a.free()
+    return result
+
+def main() -> int:
+    print("Hello from Magic")
+    print(smoke_value())
+    return 0

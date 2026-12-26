@@ -1,0 +1,9 @@
+# HTTP GET example (requires gcc for JIT and a reachable HTTP server).
+# Start a local server first, e.g. python -m http.server 8765
+# then run: magic run examples/http_get.magic
+import requests
+import str
+
+def main():
+    body: str = requests.get("http://127.0.0.1:8765/")
+    return str.len(body)

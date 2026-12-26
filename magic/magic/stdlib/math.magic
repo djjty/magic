@@ -1,0 +1,160 @@
+private def _negate_if_negative(x: int) -> int:
+    if x < 0:
+        return 0 - x
+    return x
+
+def add(a: int, b: int) -> int:
+    return a + b
+
+def sub(a: int, b: int) -> int:
+    return a - b
+
+def mul(a: int, b: int) -> int:
+    return a * b
+
+def div(a: int, b: int) -> int:
+    return a / b
+
+def abs(x: int) -> int:
+    return _negate_if_negative(x)
+
+def min(a: int, b: int) -> int:
+    if a < b:
+        return a
+    return b
+
+def max(a: int, b: int) -> int:
+    if a > b:
+        return a
+    return b
+
+def pow(base: int, exp: int) -> int:
+    result: int = 1
+    i: int = 0
+    while i < exp:
+        result = result * base
+        i = i + 1
+    return result
+
+def mod(a: int, b: int) -> int:
+    return __mod(a, b)
+
+def gcd(a: int, b: int) -> int:
+    while b != 0:
+        t: int = b
+        b = __mod(a, b)
+        a = t
+    return a
+
+def lcm(a: int, b: int) -> int:
+    if a == 0:
+        return 0
+    if b == 0:
+        return 0
+    g: int = a
+    t: int = b
+    while t != 0:
+        tmp: int = t
+        t = __mod(g, t)
+        g = tmp
+    product: int = a / g * b
+    if product < 0:
+        return 0 - product
+    return product
+
+def factorial(n: int) -> int:
+    if n < 0:
+        return 0
+    result: int = 1
+    i: int = 2
+    while i <= n:
+        result = result * i
+        i = i + 1
+    return result
+
+def sign(x: int) -> int:
+    if x < 0:
+        return 0 - 1
+    if x > 0:
+        return 1
+    return 0
+
+def clamp(x: int, lo: int, hi: int) -> int:
+    if x < lo:
+        return lo
+    if x > hi:
+        return hi
+    return x
+
+def is_even(n: int) -> int:
+    if __mod(n, 2) == 0:
+        return 1
+    return 0
+
+def is_odd(n: int) -> int:
+    if __mod(n, 2) == 0:
+        return 0
+    return 1
+
+def isqrt(n: int) -> int:
+    if n < 0:
+        return 0
+    if n == 0:
+        return 0
+    x: int = n
+    y: int = (x + n / x) / 2
+    while y < x:
+        x = y
+        y = (x + n / x) / 2
+    return x
+
+def sin(x: float64) -> float64:
+    return __sin(x)
+
+def cos(x: float64) -> float64:
+    return __cos(x)
+
+def tan(x: float64) -> float64:
+    return __tan(x)
+
+def log(x: float64) -> float64:
+    return __log(x)
+
+def log10(x: float64) -> float64:
+    return __log10(x)
+
+def exp(x: float64) -> float64:
+    return __exp(x)
+
+def sqrt(x: float64) -> float64:
+    return __sqrt(x)
+
+def floor(x: float64) -> float64:
+    return __floor(x)
+
+def ceil(x: float64) -> float64:
+    return __ceil(x)
+
+def powf(base: float64, exp: float64) -> float64:
+    return __pow(base, exp)
+
+def pi() -> float64:
+    return float64(3.141592653589793)
+
+def e() -> float64:
+    return float64(2.718281828459045)
+
+def gcd_int64(a: int64, b: int64) -> int64:
+    while b != int64(0):
+        t: int64 = b
+        rem: int64 = a
+        while rem >= b:
+            rem = rem - b
+        b = rem
+        a = t
+    return a
+
+def abs64(x: int64) -> int64:
+    if x < int64(0):
+        return int64(0) - x
+    return x

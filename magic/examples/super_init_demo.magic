@@ -1,0 +1,19 @@
+class Animal:
+    name: int
+
+    def __init__(self, n: int) -> None:
+        self.name = n
+
+class Dog(Animal):
+    bonus: int
+
+    def __init__(self, n: int, b: int) -> None:
+        super().__init__(n)
+        self.bonus = b
+
+    def score(self) -> int:
+        return self.name + self.bonus
+
+def main():
+    d = Dog(5, 7)
+    return d.score()

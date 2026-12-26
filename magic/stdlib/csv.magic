@@ -1,0 +1,249 @@
+import str
+
+# RFC 4180 CSV reading and writing.
+#
+# A field is quoted with `"` when it contains a comma, a quote, CR or LF; an
+# embedded quote is written as `""`. Record splitting honours quoting, so a
+# newline inside a quoted field does not start a new record.
+
+class CsvHelper:
+    def __init__(self) -> None:
+        pass
+
+    # A freshly allocated "": callers own every str a stdlib function returns,
+    # so handing back a literal would leave their drop glue freeing module data.
+    def empty(ref self) -> str:
+        a: str = ""
+        b: str = ""
+        return a + b
+
+    def read_body(ref self, ref path: str) -> str:
+        handle: int64 = __fs_open(path, "rb")
+        if handle == int64(0):
+            return self.empty()
+        body: str = __fs_read_all(handle)
+        _: int = __fs_close(handle)
+        return body
+
+    # Split `body` into records, ignoring newlines inside quoted fields. A
+    # trailing newline does not produce an extra empty record.
+    def split_records(ref self, ref body: str) -> list[str]:
+        out: list[str] = []
+        slen: int = __strlen(body)
+        if slen == 0:
+            return out
+        in_quotes: int = 0
+        start: int = 0
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(body, i)
+            if ch == 34:
+                if in_quotes == 1:
+                    in_quotes = 0
+                else:
+                    in_quotes = 1
+            if ch == 10:
+                if in_quotes == 0:
+                    end: int = i
+                    if end > start:
+                        if __char_at(body, end - 1) == 13:
+                            end = end - 1
+                    record: str = str.slice(body, start, end)
+                    append(out, record)
+                    start = i + 1
+            i = i + 1
+        if start < slen:
+            tail_end: int = slen
+            if __char_at(body, tail_end - 1) == 13:
+                tail_end = tail_end - 1
+            tail: str = str.slice(body, start, tail_end)
+            append(out, tail)
+        return out
+
+    # Copy record[start:end] as a field value: strip the surrounding quotes of a
+    # quoted field and collapse each `""` back to a single `"`.
+    def unquote(ref self, ref record: str, start: int, end: int) -> str:
+        s: int = start
+        e: int = end
+        if e > s + 1:
+            if __char_at(record, s) == 34:
+                if __char_at(record, e - 1) == 34:
+                    s = s + 1
+                    e = e - 1
+        out: str = self.empty()
+        i: int = s
+        while i < e:
+            ch: int = __char_at(record, i)
+            if ch == 34:
+                if i + 1 < e:
+                    if __char_at(record, i + 1) == 34:
+                        i = i + 1
+            piece: str = __chr(ch)
+            step: str = out + piece
+            out = step
+            i = i + 1
+        return out
+
+    # Split one record into fields, unescaping quoted fields.
+    def parse_fields(ref self, ref record: str) -> list[str]:
+        out: list[str] = []
+        slen: int = __strlen(record)
+        in_quotes: int = 0
+        start: int = 0
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(record, i)
+            if ch == 34:
+                if in_quotes == 1:
+                    if i + 1 < slen:
+                        if __char_at(record, i + 1) == 34:
+                            i = i + 1
+                        else:
+                            in_quotes = 0
+                    else:
+                        in_quotes = 0
+                else:
+                    in_quotes = 1
+            if ch == 44:
+                if in_quotes == 0:
+                    piece: str = self.unquote(record, start, i)
+                    append(out, piece)
+                    start = i + 1
+            i = i + 1
+        tail: str = self.unquote(record, start, slen)
+        append(out, tail)
+        return out
+
+    def needs_quoting(ref self, ref field: str) -> int:
+        slen: int = __strlen(field)
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(field, i)
+            if ch == 44:
+                return 1
+            if ch == 34:
+                return 1
+            if ch == 10:
+                return 1
+            if ch == 13:
+                return 1
+            i = i + 1
+        return 0
+
+    def quote_field(ref self, ref field: str) -> str:
+        if self.needs_quoting(field) == 0:
+            return str.slice(field, 0, __strlen(field))
+        out: str = "\""
+        slen: int = __strlen(field)
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(field, i)
+            if ch == 34:
+                doubled: str = "\"\""
+                step: str = out + doubled
+                out = step
+            else:
+                piece: str = __chr(ch)
+                step2: str = out + piece
+                out = step2
+            i = i + 1
+        closing: str = "\""
+        result: str = out + closing
+        return result
+
+    def format_fields(ref self, ref fields: list[str]) -> str:
+        out: str = self.empty()
+        i: int = 0
+        while i < len(fields):
+            if i > 0:
+                comma: str = ","
+                step: str = out + comma
+                out = step
+            quoted: str = self.quote_field(fields[i])
+            step2: str = out + quoted
+            out = step2
+            i = i + 1
+        return out
+
+    # `list[str]` results of sibling methods can only be consumed in argument
+    # position (the type checker cannot type a class-method call in an annotated
+    # binding), so the accessors below thread them through helper parameters.
+    def count_str(ref self, ref items: list[str]) -> int:
+        return len(items)
+
+    def nth_str(ref self, ref items: list[str], idx: int) -> str:
+        if idx < 0:
+            return self.empty()
+        if idx >= len(items):
+            return self.empty()
+        return str.slice(items[idx], 0, __strlen(items[idx]))
+
+    def count_records(ref self, ref body: str) -> int:
+        return self.count_str(self.split_records(body))
+
+    def record_at(ref self, ref body: str, row: int) -> str:
+        return self.nth_str(self.split_records(body), row)
+
+    def fields_at(ref self, ref body: str, row: int) -> list[str]:
+        if row < 0:
+            empty: list[str] = []
+            return empty
+        if row >= self.count_records(body):
+            missing: list[str] = []
+            return missing
+        return self.parse_fields(self.record_at(body, row))
+
+    def field_at(ref self, ref body: str, row: int, col: int) -> str:
+        return self.nth_str(self.fields_at(body, row), col)
+
+# Raw records, quote-aware: a newline inside a quoted field stays in the record.
+def read_rows(ref path: str) -> list[str]:
+    h: csv__CsvHelper = csv__CsvHelper()
+    body: str = h.read_body(path)
+    return h.split_records(body)
+
+# Fields of one record.
+def parse_row(ref record: str) -> list[str]:
+    h: csv__CsvHelper = csv__CsvHelper()
+    return h.parse_fields(record)
+
+def field_count(ref record: str) -> int:
+    h: csv__CsvHelper = csv__CsvHelper()
+    return h.count_str(h.parse_fields(record))
+
+def row_count(ref path: str) -> int:
+    h: csv__CsvHelper = csv__CsvHelper()
+    body: str = h.read_body(path)
+    return h.count_records(body)
+
+# Fields of row `row` (0-based); empty list when the row does not exist.
+def read_fields(ref path: str, row: int) -> list[str]:
+    h: csv__CsvHelper = csv__CsvHelper()
+    body: str = h.read_body(path)
+    return h.fields_at(body, row)
+
+# Single field by row and column (both 0-based); "" when out of range.
+def field(ref path: str, row: int, col: int) -> str:
+    h: csv__CsvHelper = csv__CsvHelper()
+    body: str = h.read_body(path)
+    return h.field_at(body, row, col)
+
+# One CSV record, quoted per RFC 4180, without a trailing newline.
+def format_row(ref fields: list[str]) -> str:
+    h: csv__CsvHelper = csv__CsvHelper()
+    return h.format_fields(fields)
+
+def quote(ref field: str) -> str:
+    h: csv__CsvHelper = csv__CsvHelper()
+    return h.quote_field(field)
+
+def write_row(ref path: str, ref fields: list[str]) -> int:
+    h: csv__CsvHelper = csv__CsvHelper()
+    line: str = h.format_fields(fields)
+    row: str = line + "\n"
+    handle: int64 = __fs_open(path, "ab")
+    if handle == int64(0):
+        return 0
+    n: int = __fs_write(handle, row)
+    _: int = __fs_close(handle)
+    return n

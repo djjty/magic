@@ -1,0 +1,75 @@
+def sum(ref items: list[int]) -> int:
+    total: int = 0
+    for x in items:
+        total = total + x
+    return total
+
+def maximum(ref items: list[int]) -> int:
+    if len(items) == 0:
+        return 0 - 1
+    m: int = items[0]
+    i: int = 1
+    while i < len(items):
+        if items[i] > m:
+            m = items[i]
+        i = i + 1
+    return m
+
+def minimum(ref items: list[int]) -> int:
+    if len(items) == 0:
+        return 0 - 1
+    m: int = items[0]
+    i: int = 1
+    while i < len(items):
+        if items[i] < m:
+            m = items[i]
+        i = i + 1
+    return m
+
+def maximum_or(ref items: list[int], default: int) -> int:
+    if len(items) == 0:
+        return default
+    m: int = items[0]
+    i: int = 1
+    while i < len(items):
+        if items[i] > m:
+            m = items[i]
+        i = i + 1
+    return m
+
+def count(ref items: list[int], value: int) -> int:
+    c: int = 0
+    for x in items:
+        if x == value:
+            c = c + 1
+    return c
+
+def product(ref items: list[int]) -> int:
+    if len(items) == 0:
+        return 0
+    p: int = 1
+    for x in items:
+        p = p * x
+    return p
+
+def contains(ref items: list[int], value: int) -> int:
+    for x in items:
+        if x == value:
+            return 1
+    return 0
+
+def index_of(ref items: list[int], value: int) -> int:
+    i: int = 0
+    while i < len(items):
+        if items[i] == value:
+            return i
+        i = i + 1
+    return 0 - 1
+
+def reverse(ref items: list[int]) -> list[int]:
+    result: list[int] = []
+    i: int = len(items) - 1
+    while i >= 0:
+        append(result, items[i])
+        i = i - 1
+    return result

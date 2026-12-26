@@ -1,0 +1,228 @@
+import str
+
+# Child processes, run through the platform shell.
+#
+# An argv vector is quoted and joined into a shell command line rather than
+# exec'd directly: Magic has no exec ABI, so quoting is what keeps arguments
+# with spaces intact. Redirection helpers build the same shell syntax, which is
+# how stderr capture and stdin-from-file are expressed.
+
+class ProcessHelper:
+    def __init__(self) -> None:
+        pass
+
+    def empty(ref self) -> str:
+        a: str = ""
+        b: str = ""
+        return a + b
+
+    # A shared borrow cannot be moved into a `+`, so callers that need to build
+    # on top of a `ref str` start from an owned copy.
+    def owned(ref self, ref s: str) -> str:
+        return str.slice(s, 0, __strlen(s))
+
+    def is_windows(ref self) -> int:
+        plat: str = __platform()
+        return __streq(plat, "windows")
+
+    # cmd.exe has no escape for a quote inside a quoted argument, so an embedded
+    # quote is doubled the way CommandLineToArgvW expects.
+    def quote_windows(ref self, ref arg: str) -> str:
+        out: str = "\""
+        slen: int = __strlen(arg)
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(arg, i)
+            if ch == 34:
+                doubled: str = "\\\""
+                step: str = out + doubled
+                out = step
+            else:
+                piece: str = __chr(ch)
+                step2: str = out + piece
+                out = step2
+            i = i + 1
+        closing: str = "\""
+        result: str = out + closing
+        return result
+
+    # POSIX single quotes are literal, so a single quote is closed, escaped and
+    # reopened: 'it'\''s'.
+    def quote_posix(ref self, ref arg: str) -> str:
+        out: str = "'"
+        slen: int = __strlen(arg)
+        i: int = 0
+        while i < slen:
+            ch: int = __char_at(arg, i)
+            if ch == 39:
+                escaped: str = "'\\''"
+                step: str = out + escaped
+                out = step
+            else:
+                piece: str = __chr(ch)
+                step2: str = out + piece
+                out = step2
+            i = i + 1
+        closing: str = "'"
+        result: str = out + closing
+        return result
+
+    # Characters that need no quoting in either shell.
+    def is_safe_char(ref self, ch: int) -> int:
+        if ch >= 48:
+            if ch <= 57:
+                return 1
+        if ch >= 65:
+            if ch <= 90:
+                return 1
+        if ch >= 97:
+            if ch <= 122:
+                return 1
+        if ch == 95:
+            return 1
+        if ch == 45:
+            return 1
+        if ch == 46:
+            return 1
+        if ch == 47:
+            return 1
+        if ch == 92:
+            return 1
+        if ch == 58:
+            return 1
+        if ch == 43:
+            return 1
+        if ch == 61:
+            return 1
+        if ch == 64:
+            return 1
+        return 0
+
+    def needs_quoting(ref self, ref arg: str) -> int:
+        slen: int = __strlen(arg)
+        if slen == 0:
+            return 1
+        i: int = 0
+        while i < slen:
+            if self.is_safe_char(__char_at(arg, i)) == 0:
+                return 1
+            i = i + 1
+        return 0
+
+    # Only quotes arguments that need it. cmd.exe applies its own rules when a
+    # command line *starts* with a quote, so leaving a plain program name bare
+    # keeps `run_argv` working there.
+    def quote_arg(ref self, ref arg: str) -> str:
+        if self.needs_quoting(arg) == 0:
+            return self.owned(arg)
+        if self.is_windows() == 1:
+            return self.quote_windows(arg)
+        return self.quote_posix(arg)
+
+    # Join an argv vector into one shell command line. argv[0] is quoted like
+    # every other element.
+    def join_argv(ref self, ref argv: list[str]) -> str:
+        out: str = self.empty()
+        i: int = 0
+        while i < len(argv):
+            if i > 0:
+                space: str = " "
+                step: str = out + space
+                out = step
+            quoted: str = self.quote_arg(argv[i])
+            step2: str = out + quoted
+            out = step2
+            i = i + 1
+        return out
+
+    def with_stderr(ref self, ref cmd: str) -> str:
+        line: str = self.owned(cmd)
+        suffix: str = " 2>&1"
+        return line + suffix
+
+    def with_stdin_file(ref self, ref cmd: str, ref path: str) -> str:
+        line: str = self.owned(cmd)
+        head: str = line + " < "
+        quoted: str = self.quote_arg(path)
+        return head + quoted
+
+    def with_stdout_file(ref self, ref cmd: str, ref path: str) -> str:
+        line: str = self.owned(cmd)
+        head: str = line + " > "
+        quoted: str = self.quote_arg(path)
+        return head + quoted
+
+def run(ref cmd: str) -> int:
+    return __process_run(cmd)
+
+def run_capture(ref cmd: str) -> str:
+    return __process_run_capture(cmd)
+
+# Exit code, or -1 when the process could not start, or -2 on timeout.
+# A timeout of 0 or less waits forever.
+def run_timeout(ref cmd: str, timeout_ms: int) -> int:
+    if timeout_ms <= 0:
+        return __process_run(cmd)
+    owned: str = str.slice(cmd, 0, __strlen(cmd))
+    return __process_run_timeout(owned, timeout_ms)
+
+# --- argv vectors -------------------------------------------------------
+
+def quote(ref arg: str) -> str:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    return h.quote_arg(arg)
+
+def build_command(ref argv: list[str]) -> str:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    return h.join_argv(argv)
+
+def run_argv(ref argv: list[str]) -> int:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    line: str = h.join_argv(argv)
+    return __process_run(line)
+
+def run_argv_capture(ref argv: list[str]) -> str:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    line: str = h.join_argv(argv)
+    return __process_run_capture(line)
+
+def run_argv_timeout(ref argv: list[str], timeout_ms: int) -> int:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    line: str = h.join_argv(argv)
+    if timeout_ms <= 0:
+        return __process_run(line)
+    return __process_run_timeout(line, timeout_ms)
+
+# --- redirection --------------------------------------------------------
+
+# Captures stdout and stderr together (shell `2>&1`).
+def capture_combined(ref cmd: str) -> str:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    line: str = h.with_stderr(cmd)
+    return __process_run_capture(line)
+
+def run_with_stdin_file(ref cmd: str, ref path: str) -> int:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    line: str = h.with_stdin_file(cmd, path)
+    return __process_run(line)
+
+def capture_with_stdin_file(ref cmd: str, ref path: str) -> str:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    line: str = h.with_stdin_file(cmd, path)
+    return __process_run_capture(line)
+
+def run_with_stdout_file(ref cmd: str, ref path: str) -> int:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    line: str = h.with_stdout_file(cmd, path)
+    return __process_run(line)
+
+# Feeds `input` to `cmd` through a temporary file at `scratch_path`.
+def capture_with_input(ref cmd: str, ref input: str, ref scratch_path: str) -> str:
+    h: subprocess__ProcessHelper = subprocess__ProcessHelper()
+    handle: int64 = __fs_open(scratch_path, "wb")
+    if handle == int64(0):
+        return h.empty()
+    _: int = __fs_write(handle, input)
+    _c: int = __fs_close(handle)
+    line: str = h.with_stdin_file(cmd, scratch_path)
+    return __process_run_capture(line)

@@ -1,0 +1,187 @@
+{
+  "Main function": {
+    "prefix": "main",
+    "body": [
+      "def main() -> int:",
+      "    $0",
+      "    return 0"
+    ],
+    "description": "Main entry point"
+  },
+  "Function definition": {
+    "prefix": "def",
+    "body": [
+      "def ${1:name}(${2:args}) -> ${3:int}:",
+      "    $0"
+    ],
+    "description": "Define a function"
+  },
+  "Unsafe function": {
+    "prefix": "unsafedef",
+    "body": [
+      "unsafe def ${1:name}(${2:args}) -> ${3:int}:",
+      "    $0"
+    ],
+    "description": "Unsafe function declaration (call only inside unsafe: block)"
+  },
+  "Unsafe block": {
+    "prefix": "unsafe",
+    "body": [
+      "unsafe:",
+      "    $0"
+    ],
+    "description": "Unsafe block scope"
+  },
+  "Extern function": {
+    "prefix": "extern",
+    "body": [
+      "extern fn ${1:name}(${2:args}) -> ${3:int}"
+    ],
+    "description": "Extern C function declaration"
+  },
+  "Class definition": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name}:",
+      "    $0"
+    ],
+    "description": "Define a class"
+  },
+  "Class field with !Send marker": {
+    "prefix": "notsend",
+    "body": [
+      "${1:field}: !Send ${2:type}"
+    ],
+    "description": "Class field marked !Send (opt-out of Send derivation)"
+  },
+  "Enum definition": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name}:",
+      "    ${2:Variant}",
+      "    ${3:Other}"
+    ],
+    "description": "Define an enum with variants"
+  },
+  "Match expression": {
+    "prefix": "match",
+    "body": [
+      "match ${1:expr}:",
+      "    case ${2:Variant}:",
+      "        $0"
+    ],
+    "description": "Match on enum or value"
+  },
+  "Trait with associated type": {
+    "prefix": "trait",
+    "body": [
+      "trait ${1:Name}:",
+      "    type Item:",
+      "    def ${2:method}(ref self) -> ${3:int}:",
+      "        pass"
+    ],
+    "description": "Trait with associated type declaration"
+  },
+  "Impl with associated type": {
+    "prefix": "impl",
+    "body": [
+      "impl ${1:Trait} for ${2:Type}:",
+      "    type Item = ${3:int}",
+      "    def ${4:method}(ref self) -> ${5:int}:",
+      "        $0"
+    ],
+    "description": "Impl with associated type binding"
+  },
+  "Let binding": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name}: ${2:type} = ${3:value}"
+    ],
+    "description": "Immutable let binding"
+  },
+  "Const declaration": {
+    "prefix": "const",
+    "body": [
+      "const ${1:NAME}: ${2:type} = ${3:value}"
+    ],
+    "description": "Const declaration"
+  },
+  "Import module": {
+    "prefix": "import",
+    "body": [
+      "import ${1:module}"
+    ],
+    "description": "Import a stdlib module"
+  },
+  "Import from": {
+    "prefix": "from",
+    "body": [
+      "from ${1:module} import ${2:name}"
+    ],
+    "description": "Import names from a module"
+  },
+  "If statement": {
+    "prefix": "if",
+    "body": [
+      "if ${1:condition}:",
+      "    $0"
+    ],
+    "description": "If block"
+  },
+  "While loop": {
+    "prefix": "while",
+    "body": [
+      "while ${1:condition}:",
+      "    $0"
+    ],
+    "description": "While loop"
+  },
+  "While loop with else": {
+    "prefix": "whileelse",
+    "body": [
+      "while ${1:condition}:",
+      "    ${2:pass}",
+      "else:",
+      "    $0"
+    ],
+    "description": "While loop whose else branch runs only when no break fired"
+  },
+  "Conditional expression": {
+    "prefix": "ifexpr",
+    "body": ["${1:value} if ${2:condition} else ${3:fallback}"],
+    "description": "Conditional (ternary) expression"
+  },
+  "Formatted string": {
+    "prefix": "fstr",
+    "body": ["f\"${1:text}{${2:expr}}\""],
+    "description": "Interpolated f-string"
+  },
+  "Raw string": {
+    "prefix": "rstr",
+    "body": ["r\"${1:text}\""],
+    "description": "Raw string with no escape processing"
+  },
+  "Triple-quoted string": {
+    "prefix": "mlstr",
+    "body": ["\"\"\"${1:first line}", "${2:second line}\"\"\""],
+    "description": "Multi-line string"
+  },
+  "For loop": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:iterable}:",
+      "    $0"
+    ],
+    "description": "For loop"
+  },
+  "Try except": {
+    "prefix": "try",
+    "body": [
+      "try:",
+      "    $1",
+      "except:",
+      "    $0"
+    ],
+    "description": "Try/except block"
+  }
+}

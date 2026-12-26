@@ -1,0 +1,17 @@
+def exit(code: int) -> int:
+    return __exit(code)
+
+def abort() -> int:
+    return __exit(1)
+
+def argc() -> int:
+    return __argc()
+
+def argv() -> list[str]:
+    return __argv()
+
+def platform() -> str:
+    return __platform()
+
+def version() -> str:
+    return "0." + "2.0"

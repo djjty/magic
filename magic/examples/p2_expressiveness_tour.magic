@@ -1,0 +1,105 @@
+# P2 tour: nested ADTs, expression-level ?, comprehensions, string slices,
+# operator overloading, statics and macros.
+# Run with: magic examples/p2_expressiveness_tour.magic
+
+static GREETING: str = "magic"
+static mut EXPANSIONS: int = 0
+
+macro double(a): a + a
+
+macro record_and_set(dst, value):
+    tmp: int = value
+    dst = tmp
+
+# A recursive enum with a nested-ADT payload: tail is an Option whose inner type
+# is the enum being defined. This only works because nested ADT payloads are
+# boxed instead of inlined.
+enum JsonValue:
+    Null
+    Bool(v: bool)
+    Number(v: float64)
+    Str(v: str)
+    Array(head: JsonValue, tail: Option[JsonValue])
+
+class Vec2:
+    x: int
+    y: int
+
+    def __init__(self, x: int, y: int):
+        self.x = x
+        self.y = y
+
+impl Add for Vec2:
+    def add(ref self, ref other: Vec2) -> Vec2:
+        return Vec2(self.x + other.x, self.y + other.y)
+
+impl Ord for Vec2:
+    def cmp(ref self, ref other: Vec2) -> int:
+        return self.x + self.y - other.x - other.y
+
+def measure(text: str) -> Result[int, str]:
+    if __strlen(text) == 0:
+        return Err("empty")
+    return Ok(__strlen(text))
+
+# `?` nested inside a larger expression, which previously needed a temporary.
+def scaled_length(text: str) -> Result[int, str]:
+    return Ok(10 * measure(text)? + 1)
+
+# A Result whose Ok payload is itself an Option.
+def maybe_length(text: str) -> Result[Option[int], str]:
+    if __strlen(text) == 0:
+        return Ok(None())
+    return Ok(Some(measure(text)?))
+
+def head_is_number(value: JsonValue) -> int:
+    match value:
+        case JsonValue.Array(head, tail):
+            match head:
+                case JsonValue.Number(n):
+                    return 1
+                case _:
+                    return 0
+        case _:
+            return 0
+
+def main() -> int:
+    one: JsonValue = JsonValue.Number(1.0)
+    array: JsonValue = JsonValue.Array(one, None())
+    score: int = head_is_number(array)
+
+    scaled: Result[int, str] = scaled_length(GREETING)
+    if scaled.tag == 1:
+        return -1
+    score = score + scaled.value
+
+    wrapped: Result[Option[int], str] = maybe_length(GREETING)
+    match wrapped:
+        case Ok(inner):
+            match inner:
+                case Some(n):
+                    score = score + n
+                case None():
+                    score = score - 1
+        case Err(e):
+            return -2
+
+    squares: list[int] = [i * i for i in range(5) if i > 1]
+    prefix: str = GREETING[0:3]
+    score = score + len(squares) + __strlen(prefix)
+
+    left: Vec2 = Vec2(1, 2)
+    right: Vec2 = Vec2(3, 4)
+    total: Vec2 = left + right
+    if left < right:
+        score = score + total.x + total.y
+
+    tmp: int = 1000
+    doubled: int = double!(4)
+    slot: int = 0
+    record_and_set!(slot, 7)
+    unsafe:
+        EXPANSIONS = EXPANSIONS + 1
+        score = score + EXPANSIONS
+
+    return score + doubled + slot + tmp

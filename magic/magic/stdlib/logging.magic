@@ -1,0 +1,139 @@
+# Levelled logging to stderr with an optional file sink.
+#
+# Levels: DEBUG 0, INFO 1, WARN 2, ERROR 3, OFF 4. A record is emitted when its
+# own severity is at least the configured level, which defaults to INFO. The
+# level and the sink are process-wide state held by the runtime, because Magic
+# has no mutable module-level bindings yet.
+
+def level_debug() -> int:
+    return 0
+
+def level_info() -> int:
+    return 1
+
+def level_warn() -> int:
+    return 2
+
+def level_error() -> int:
+    return 3
+
+def level_off() -> int:
+    return 4
+
+class LogHelper:
+    def __init__(self) -> None:
+        pass
+
+    def label(ref self, severity: int) -> str:
+        if severity == 0:
+            return "[DEBUG] "
+        if severity == 1:
+            return "[INFO] "
+        if severity == 2:
+            return "[WARN] "
+        if severity == 3:
+            return "[ERROR] "
+        return "[LOG] "
+
+    # Writes to stderr and, when configured, to the file sink, without
+    # consulting the global level. Prefix, message and newline go out as three
+    # writes rather than one concatenation: `msg` is a shared borrow and cannot
+    # be moved into a `+`.
+    def write_line(ref self, severity: int, ref msg: str) -> int:
+        written: int = __write_stderr(self.label(severity))
+        written = written + __write_stderr(msg)
+        written = written + __write_stderr("\n")
+        sink: int64 = __log_get_sink()
+        if sink != int64(0):
+            _a: int = __fs_write(sink, self.label(severity))
+            _b: int = __fs_write(sink, msg)
+            _c: int = __fs_write(sink, "\n")
+        return written
+
+    # Returns the number of bytes written to stderr, or 0 when the global level
+    # filtered the record out.
+    def emit(ref self, severity: int, ref msg: str) -> int:
+        if severity < __log_get_level():
+            return 0
+        return self.write_line(severity, msg)
+
+    def debug(ref self, ref msg: str) -> int:
+        return self.emit(0, msg)
+
+    def info(ref self, ref msg: str) -> int:
+        return self.emit(1, msg)
+
+    def warn(ref self, ref msg: str) -> int:
+        return self.emit(2, msg)
+
+    def error(ref self, ref msg: str) -> int:
+        return self.emit(3, msg)
+
+def set_level(level: int) -> int:
+    return __log_set_level(level)
+
+def get_level() -> int:
+    return __log_get_level()
+
+# Appends to `path`; returns 0 on success and -1 when the file cannot be opened.
+# The previous sink, if any, is closed.
+def set_file(ref path: str) -> int:
+    previous: int64 = __log_get_sink()
+    handle: int64 = __fs_open(path, "ab")
+    if handle == int64(0):
+        return 0 - 1
+    _: int64 = __log_set_sink(handle)
+    if previous != int64(0):
+        _c: int = __fs_close(previous)
+    return 0
+
+def close_file() -> int:
+    previous: int64 = __log_set_sink(int64(0))
+    if previous == int64(0):
+        return 0
+    return __fs_close(previous)
+
+def has_file() -> bool:
+    if __log_get_sink() == int64(0):
+        return false
+    return true
+
+def debug(ref msg: str) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    return h.debug(msg)
+
+def info(ref msg: str) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    return h.info(msg)
+
+def warn(ref msg: str) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    return h.warn(msg)
+
+def error(ref msg: str) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    return h.error(msg)
+
+def log(severity: int, ref msg: str) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    return h.emit(severity, msg)
+
+# Explicit-threshold API, kept from before there was a global level: the caller
+# supplies the threshold and the global level is not consulted.
+def info_at(ref msg: str, level: int) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    if level <= 1:
+        return h.write_line(1, msg)
+    return 0
+
+def warn_at(ref msg: str, level: int) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    if level <= 2:
+        return h.write_line(2, msg)
+    return 0
+
+def error_at(ref msg: str, level: int) -> int:
+    h: logging__LogHelper = logging__LogHelper()
+    if level <= 3:
+        return h.write_line(3, msg)
+    return 0

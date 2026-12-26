@@ -1,0 +1,89 @@
+[project]
+name = "magic-lang"
+dynamic = ["version"]
+description = "Magic language compiler with LLVM JIT backend"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Magic contributors" }]
+keywords = [
+    "compiler",
+    "llvm",
+    "jit",
+    "ownership",
+    "programming-language",
+    "systems-programming",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Compilers",
+    "Topic :: Software Development :: Interpreters",
+    "Typing :: Typed",
+]
+dependencies = [
+    "llvmlite>=0.48.0,<0.49",
+]
+
+[project.scripts]
+magic = "magic.cli:main"
+mago = "magic.mago.cli:main"
+magic-lsp = "magic.lsp.__main__:main"
+magic-dap = "magic.dap.__main__:main"
+
+# [project.urls] is intentionally absent: the repository has no configured git
+# remote and no published homepage, and shipping fabricated links in PyPI
+# metadata is worse than shipping none. Add the table once a canonical URL
+# exists.
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "magic/_version.py"
+
+# The compiler resolves `magic/stdlib/*.magic` and `magic/csrc/*.c` at runtime
+# relative to the installed package, so they are hard requirements of the wheel
+# rather than incidental data. Listing them as `artifacts` keeps them in the
+# distribution even if a future .gitignore or `exclude` rule would drop them.
+# `tests/test_build.py::test_wheel_bundles_stdlib_and_csrc` asserts the result.
+[tool.hatch.build.targets.wheel]
+packages = ["magic"]
+artifacts = [
+    "magic/stdlib/*.magic",
+    "magic/csrc/*.c",
+    "magic/csrc/*.h",
+]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/magic",
+    "/tests",
+    "/examples",
+    "/docs",
+    "/docs_zh",
+    "/README.md",
+    "/README_ZH.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]
+exclude = [
+    "**/__pycache__",
+    "**/*.pyc",
+]
+
+[dependency-groups]
+dev = [
+    "build",
+    "hatchling",
+    "pytest>=8.0",
+]

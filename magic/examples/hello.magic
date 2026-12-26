@@ -1,0 +1,16 @@
+def magic_calc(x, y):
+    z = x * y
+    return z
+
+def add(a, b):
+    return a + b
+
+def main():
+    print("Hello, magic")
+    print(add(2, 3))
+    n = 100000000
+    a = 1
+    for i in range(n):
+        a = a + 1
+    print(a)
+    return 0

@@ -1,0 +1,51 @@
+class SortHelper:
+    def __init__(self) -> None:
+        pass
+
+    def sort_range(ref self, mut xs: list[int], lo: int, hi: int) -> int:
+        if lo >= hi:
+            return 0
+        pivot: int = xs[hi]
+        i: int = lo
+        j: int = lo
+        while j < hi:
+            if xs[j] <= pivot:
+                tmp: int = xs[i]
+                xs[i] = xs[j]
+                xs[j] = tmp
+                i = i + 1
+            j = j + 1
+        tmp2: int = xs[i]
+        xs[i] = xs[hi]
+        xs[hi] = tmp2
+        _: int = self.sort_range(xs, lo, i - 1)
+        _: int = self.sort_range(xs, i + 1, hi)
+        return 0
+
+def sort_int(mut xs: list[int]) -> None:
+    if len(xs) <= 1:
+        return
+    h: algo__SortHelper = algo__SortHelper()
+    _: int = h.sort_range(xs, 0, len(xs) - 1)
+    return
+
+def binary_search(ref xs: list[int], value: int) -> int:
+    lo: int = 0
+    hi: int = len(xs) - 1
+    while lo <= hi:
+        mid: int = lo + (hi - lo) / 2
+        if xs[mid] == value:
+            return mid
+        if xs[mid] < value:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return 0 - 1
+
+def range(start: int, end: int) -> list[int]:
+    result: list[int] = []
+    i: int = start
+    while i < end:
+        append(result, i)
+        i = i + 1
+    return result

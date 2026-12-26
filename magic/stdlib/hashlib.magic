@@ -1,0 +1,160 @@
+# MD5 and SHA-256 digests.
+#
+# md5 / sha256 take a `str`, which is NUL-terminated, so they stop at the first
+# 0 byte. md5_bytes / sha256_bytes and the streaming Hasher take `list[byte]`
+# and hash every byte.
+#
+# A Hasher owns a runtime context that is not reclaimed by drop glue: call
+# free() (hexdigest does not release it, so a digest can be read more than once).
+
+def kind_md5() -> int:
+    return 0
+
+def kind_sha256() -> int:
+    return 1
+
+class Hasher:
+    # Deliberately not named `handle`: a field with that name would be handed to
+    # the generic int64 handle drop glue, which does not know about hash
+    # contexts.
+    ctx: int64
+
+    def __init__(self, kind: int) -> None:
+        self.ctx = __hash_ctx_new(kind)
+
+    def is_valid(self) -> bool:
+        if self.ctx == int64(0):
+            return false
+        return true
+
+    def update_byte(self, value: int) -> int:
+        return __hash_ctx_update(self.ctx, value)
+
+    def update_bytes(self, ref data: list[byte]) -> int:
+        i: int = 0
+        while i < len(data):
+            _: int = __hash_ctx_update(self.ctx, int32(data[i]))
+            i = i + 1
+        return len(data)
+
+    # Stops at the first 0 byte, like every other `str` operation.
+    def update_str(self, ref text: str) -> int:
+        slen: int = __strlen(text)
+        i: int = 0
+        while i < slen:
+            _: int = __hash_ctx_update(self.ctx, __char_at(text, i))
+            i = i + 1
+        return slen
+
+    def free(self) -> int:
+        if self.ctx == int64(0):
+            return 0
+        result: int = __hash_ctx_free(self.ctx)
+        self.ctx = int64(0)
+        return result
+
+class HashHelper:
+    def __init__(self) -> None:
+        pass
+
+    def empty(ref self) -> str:
+        a: str = ""
+        b: str = ""
+        return a + b
+
+    def hex_digit(ref self, nibble: int) -> int:
+        if nibble < 10:
+            return 48 + nibble
+        return 87 + nibble
+
+    def hex_of(ref self, ctx: int64) -> str:
+        count: int = __hash_ctx_final(ctx)
+        if count <= 0:
+            return self.empty()
+        out: str = self.empty()
+        i: int = 0
+        while i < count:
+            value: int = __hash_ctx_digest_byte(ctx, i)
+            hi: str = __chr(self.hex_digit(value / 16))
+            lo: str = __chr(self.hex_digit(__mod(value, 16)))
+            pair: str = hi + lo
+            step: str = out + pair
+            out = step
+            i = i + 1
+        return out
+
+    def digest_bytes(ref self, ctx: int64) -> list[byte]:
+        out: list[byte] = []
+        count: int = __hash_ctx_final(ctx)
+        i: int = 0
+        while i < count:
+            append(out, byte(__hash_ctx_digest_byte(ctx, i)))
+            i = i + 1
+        return out
+
+    def hash_bytes(ref self, kind: int, ref data: list[byte]) -> str:
+        ctx: int64 = __hash_ctx_new(kind)
+        if ctx == int64(0):
+            return self.empty()
+        i: int = 0
+        while i < len(data):
+            _: int = __hash_ctx_update(ctx, int32(data[i]))
+            i = i + 1
+        digest: str = self.hex_of(ctx)
+        _f: int = __hash_ctx_free(ctx)
+        return digest
+
+    def hash_raw_bytes(ref self, kind: int, ref data: list[byte]) -> list[byte]:
+        out: list[byte] = []
+        ctx: int64 = __hash_ctx_new(kind)
+        if ctx == int64(0):
+            return out
+        i: int = 0
+        while i < len(data):
+            _: int = __hash_ctx_update(ctx, int32(data[i]))
+            i = i + 1
+        count: int = __hash_ctx_final(ctx)
+        j: int = 0
+        while j < count:
+            append(out, byte(__hash_ctx_digest_byte(ctx, j)))
+            j = j + 1
+        _f: int = __hash_ctx_free(ctx)
+        return out
+
+def md5(ref data: str) -> str:
+    return __hash_md5(data)
+
+def sha256(ref data: str) -> str:
+    return __hash_sha256(data)
+
+def md5_bytes(ref data: list[byte]) -> str:
+    h: hashlib__HashHelper = hashlib__HashHelper()
+    return h.hash_bytes(0, data)
+
+def sha256_bytes(ref data: list[byte]) -> str:
+    h: hashlib__HashHelper = hashlib__HashHelper()
+    return h.hash_bytes(1, data)
+
+def md5_raw(ref data: list[byte]) -> list[byte]:
+    h: hashlib__HashHelper = hashlib__HashHelper()
+    return h.hash_raw_bytes(0, data)
+
+def sha256_raw(ref data: list[byte]) -> list[byte]:
+    h: hashlib__HashHelper = hashlib__HashHelper()
+    return h.hash_raw_bytes(1, data)
+
+def new_md5() -> hashlib__Hasher:
+    return hashlib__Hasher(0)
+
+def new_sha256() -> hashlib__Hasher:
+    return hashlib__Hasher(1)
+
+# Finalizes the context; the digest can be read repeatedly, and the Hasher must
+# still be freed by the caller.
+def hexdigest(ref h: hashlib__Hasher) -> str:
+    helper: hashlib__HashHelper = hashlib__HashHelper()
+    return helper.hex_of(h.ctx)
+
+def digest(ref h: hashlib__Hasher) -> list[byte]:
+    helper: hashlib__HashHelper = hashlib__HashHelper()
+    return helper.digest_bytes(h.ctx)

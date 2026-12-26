@@ -1,0 +1,112 @@
+# A tour of the syntax added in phase P1.
+#
+# Covers the full operator precedence chain, the new arithmetic and bitwise
+# operators, short-circuit logic, the conditional expression, augmented
+# assignment, break/continue/while-else, base and multi-line literals,
+# f-strings, and default/keyword/variadic arguments.
+
+const MASK: int = 0xFF
+
+
+def describe(label: str, value: int, width: int = 8) -> str:
+    # `width` has a default, so callers may omit it.
+    return f"{label}={value} (w{width})"
+
+
+def total(*values: int) -> int:
+    # `*values` is compiled as a single `list[int]` parameter.
+    sum: int = 0
+    for value in values:
+        sum += value
+    return sum
+
+
+def classify(n: int) -> str:
+    # Conditional expression plus short-circuit logic. The right-hand side of
+    # `and` is only evaluated when the left is true, so `n % 3` never runs for
+    # n == 0 here.
+    return "zero" if n == 0 else "fizz" if n != 0 and n % 3 == 0 else "other"
+
+
+def precedence_tour() -> int:
+    # Base literals with digit separators, and one expression per tier of the
+    # precedence chain: | ^ & << >> + - * / // % ** unary.
+    packed: int = 0b1010_0000 | 0o17 & MASK
+    shifted: int = packed << 2 >> 1
+    powered: int = 2 ** 3 ** 2
+    floored: int = 0 - 17
+    floored = floored // 5
+    remainder: int = 0 - 17
+    remainder = remainder % 5
+    inverted: int = ~MASK
+    # Grouping that the formatter has to preserve: dropping the parentheses
+    # would re-associate the subtraction.
+    grouped: int = 100 - (10 - 1)
+    return shifted + powered + floored + remainder + inverted + grouped
+
+
+def loop_tour() -> int:
+    # break, continue and while...else. The else branch runs only when the loop
+    # finishes without breaking.
+    acc: int = 0
+    for i in range(10):
+        if i % 2 == 0:
+            continue
+        if i > 7:
+            break
+        acc += i
+
+    n: int = 0
+    while n < 3:
+        n += 1
+    else:
+        acc *= 2
+
+    guarded: int = 0
+    while true:
+        guarded = 1
+        break
+    else:
+        guarded = 99
+    return acc + guarded
+
+
+def slice_tour() -> int:
+    # Slicing copies a sub-range into a fresh list; negative bounds count back
+    # from the end and a step skips elements.
+    xs: list[int] = [10, 20, 30, 40, 50]
+    head: list[int] = xs[:2]
+    tail: list[int] = xs[-2:]
+    strided: list[int] = xs[::2]
+    total: int = 0
+    for value in head:
+        total += value
+    for value in tail:
+        total += value
+    for value in strided:
+        total += value
+    return total
+
+
+def main() -> int:
+    banner: str = """P1 syntax tour
+==============="""
+    print(banner)
+    print(describe("mask", MASK))
+    print(describe("mask", MASK, width=4))
+    print(describe(label="sum", value=total(1, 2, 3, 4)))
+    print(classify(0))
+    print(classify(9))
+    print(classify(5))
+
+    raw: str = r"a raw \n stays literal"
+    print(raw)
+
+    flag: bool = not false
+    print(f"flag={flag} braces={{kept}}")
+
+    p: int = precedence_tour()
+    l: int = loop_tour()
+    s: int = slice_tour()
+    print(f"precedence={p} loops={l} slices={s}")
+    return 0

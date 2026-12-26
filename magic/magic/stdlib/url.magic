@@ -1,0 +1,247 @@
+class UrlParts:
+    scheme: str
+    host: str
+    port: int
+    path: str
+    query: str
+
+    def __init__(self, scheme: str, host: str, port: int, path: str, query: str) -> None:
+        self.scheme = scheme
+        self.host = host
+        self.port = port
+        self.path = path
+        self.query = query
+
+class UrlHelper:
+    def __init__(self) -> None:
+        pass
+
+    def concat_range(ref self, ref parts: list[str], idx: int, end: int) -> str:
+        if idx >= end:
+            return ""
+        if idx + 1 >= end:
+            return parts[idx]
+        rest: str = self.concat_range(parts, idx + 1, end)
+        return parts[idx] + rest
+
+    def concat_parts(ref self, ref parts: list[str]) -> str:
+        return self.concat_range(parts, 0, len(parts))
+
+    def substr(ref self, ref s: str, start: int, end: int) -> str:
+        slen: int = __strlen(s)
+        if start < 0:
+            start = 0
+        if end > slen:
+            end = slen
+        if start >= end:
+            return ""
+        if start + 1 >= end:
+            return __chr(__char_at(s, start))
+        head: str = __chr(__char_at(s, start))
+        tail: str = self.substr(s, start + 1, end)
+        return head + tail
+
+    def find_char(ref self, ref s: str, ch: int, from_idx: int) -> int:
+        slen: int = __strlen(s)
+        i: int = from_idx
+        while i < slen:
+            if __char_at(s, i) == ch:
+                return i
+            i = i + 1
+        return 0 - 1
+
+    def find_text(ref self, ref s: str, ref needle: str, from_idx: int) -> int:
+        slen: int = __strlen(s)
+        nlen: int = __strlen(needle)
+        if nlen == 0:
+            return from_idx
+        max_start: int = slen - nlen
+        i: int = from_idx
+        while i <= max_start:
+            j: int = 0
+            ok: int = 1
+            while j < nlen:
+                if __char_at(s, i + j) != __char_at(needle, j):
+                    ok = 0
+                    j = nlen
+                else:
+                    j = j + 1
+            if ok == 1:
+                return i
+            i = i + 1
+        return 0 - 1
+
+    def default_port(ref self, ref scheme: str) -> int:
+        if __streq(scheme, "https") == 1:
+            return 443
+        return 80
+
+    def hex_digit(self, v: int) -> int:
+        if v < 10:
+            return 48 + v
+        return 55 + v
+
+    def hex_value(self, ch: int) -> int:
+        if ch >= 48:
+            if ch <= 57:
+                return ch - 48
+        if ch >= 65:
+            if ch <= 70:
+                return 10 + ch - 65
+        if ch >= 97:
+            if ch <= 102:
+                return 10 + ch - 97
+        return 0
+
+    def is_unreserved(self, ch: int) -> int:
+        if ch >= 48:
+            if ch <= 57:
+                return 1
+        if ch >= 65:
+            if ch <= 90:
+                return 1
+        if ch >= 97:
+            if ch <= 122:
+                return 1
+        if ch == 45:
+            return 1
+        if ch == 95:
+            return 1
+        if ch == 46:
+            return 1
+        if ch == 126:
+            return 1
+        return 0
+
+    def parse(ref self, ref url: str) -> url__UrlParts:
+        scheme: str = "" + ""
+        host: str = "" + ""
+        path: str = "/" + ""
+        query: str = "" + ""
+        port: int = 0
+        slen: int = __strlen(url)
+        scheme_end: int = self.find_text(url, "://", 0)
+        rest_start: int = 0
+        if scheme_end >= 0:
+            scheme = self.substr(url, 0, scheme_end)
+            rest_start = scheme_end + 3
+        rest: str = self.substr(url, rest_start, slen)
+        rlen: int = __strlen(rest)
+        qpos: int = self.find_char(rest, 63, 0)
+        authority_end: int = rlen
+        if qpos >= 0:
+            query = self.substr(rest, qpos + 1, rlen)
+            authority_end = qpos
+        auth_path: str = self.substr(rest, 0, authority_end)
+        ap_len: int = __strlen(auth_path)
+        slash: int = self.find_char(auth_path, 47, 0)
+        authority: str = "" + ""
+        if slash >= 0:
+            authority = self.substr(auth_path, 0, slash)
+            path = self.substr(auth_path, slash, ap_len)
+        else:
+            authority = self.substr(auth_path, 0, ap_len)
+            path = "/" + ""
+        alen: int = __strlen(authority)
+        if alen > 0:
+            colon: int = self.find_char(authority, 58, 0)
+            if colon >= 0:
+                host = self.substr(authority, 0, colon)
+                port_text: str = self.substr(authority, colon + 1, alen)
+                port = __str_to_int(port_text)
+            else:
+                host = self.substr(authority, 0, alen)
+        if port == 0:
+            if __strlen(scheme) > 0:
+                scheme_copy: str = self.substr(scheme, 0, __strlen(scheme))
+                if __streq(scheme_copy, "https") == 1:
+                    port = __str_to_int("443")
+                else:
+                    port = __str_to_int("80")
+        return url__UrlParts(scheme, host, port, path, query)
+
+    def encode_piece(self, ch: int) -> str:
+        reserved: int = 0
+        if ch >= 48:
+            if ch <= 57:
+                reserved = 1
+        if ch >= 65:
+            if ch <= 90:
+                reserved = 1
+        if ch >= 97:
+            if ch <= 122:
+                reserved = 1
+        if ch == 45:
+            reserved = 1
+        if ch == 95:
+            reserved = 1
+        if ch == 46:
+            reserved = 1
+        if ch == 126:
+            reserved = 1
+        if reserved == 1:
+            return __chr(ch)
+        if ch == 32:
+            return "%20" + ""
+        if ch == 43:
+            return "%2B" + ""
+        hi: int = ch / 16
+        lo: int = __mod(ch, 16)
+        hi_code: int = 48 + hi
+        if hi >= 10:
+            hi_code = 55 + hi
+        lo_code: int = 48 + lo
+        if lo >= 10:
+            lo_code = 55 + lo
+        hi_s: str = __chr(hi_code)
+        lo_s: str = __chr(lo_code)
+        pct: str = "%" + hi_s
+        return pct + lo_s
+
+    def encode_from(ref self, ref s: str, start: int, end: int) -> str:
+        if start >= end:
+            return ""
+        head: str = self.encode_piece(__char_at(s, start))
+        if start + 1 >= end:
+            return head
+        tail: str = self.encode_from(s, start + 1, end)
+        step: str = head + tail
+        return step
+
+    def encode(ref self, ref s: str) -> str:
+        return self.encode_from(s, 0, __strlen(s))
+
+    def decode_from(ref self, ref s: str, start: int, end: int) -> str:
+        if start >= end:
+            return "" + ""
+        ch: int = __char_at(s, start)
+        next_start: int = start + 1
+        head: str = __chr(ch)
+        if ch == 37:
+            if start + 2 < end:
+                hi: int = self.hex_value(__char_at(s, start + 1))
+                lo: int = self.hex_value(__char_at(s, start + 2))
+                val: int = hi * 16 + lo
+                decoded: str = __chr(val)
+                head = decoded
+                next_start = start + 3
+        if next_start >= end:
+            return head
+        tail: str = self.decode_from(s, next_start, end)
+        step: str = head + tail
+        return step
+
+    def decode(ref self, ref s: str) -> str:
+        return self.decode_from(s, 0, __strlen(s))
+
+def parse(ref url: str) -> url__UrlParts:
+    h = url__UrlHelper()
+    return h.parse(url)
+
+def encode(ref s: str) -> str:
+    h = url__UrlHelper()
+    return h.encode(s)
+
+def decode(ref s: str) -> str:
+    h = url__UrlHelper()
+    return h.decode(s)

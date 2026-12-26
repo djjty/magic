@@ -1,0 +1,42 @@
+import datetime
+
+class TimeZone:
+    offset_minutes: int
+    name: str
+
+    def __init__(self) -> None:
+        self.offset_minutes = 0
+        empty_a: str = ""
+        empty_b: str = ""
+        self.name = empty_a + empty_b
+
+def utc() -> timezone__TimeZone:
+    tz: timezone__TimeZone = timezone__TimeZone()
+    tz.offset_minutes = 0
+    utc_name: str = "UTC"
+    tz.name = utc_name
+    return tz
+
+def local() -> timezone__TimeZone:
+    tz: timezone__TimeZone = timezone__TimeZone()
+    tz.offset_minutes = __tz_local_offset_minutes()
+    local_name: str = "Local"
+    tz.name = local_name
+    return tz
+
+def fixed(offset_minutes: int) -> timezone__TimeZone:
+    tz: timezone__TimeZone = timezone__TimeZone()
+    tz.offset_minutes = offset_minutes
+    fixed_name: str = "Fixed"
+    tz.name = fixed_name
+    return tz
+
+def to_utc(ref dt: datetime__DateTime, ref tz: timezone__TimeZone) -> datetime__DateTime:
+    secs: int64 = datetime__to_epoch(dt)
+    offset_secs: int64 = int64(tz.offset_minutes) * int64(60)
+    return datetime__from_epoch(secs - offset_secs)
+
+def from_utc(ref dt: datetime__DateTime, ref tz: timezone__TimeZone) -> datetime__DateTime:
+    secs: int64 = datetime__to_epoch(dt)
+    offset_secs: int64 = int64(tz.offset_minutes) * int64(60)
+    return datetime__from_epoch(secs + offset_secs)

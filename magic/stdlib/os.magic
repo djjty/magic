@@ -1,0 +1,19 @@
+def get_env(ref name: str) -> str:
+    borrowed: str = __getenv(name)
+    prefix: str = ""
+    return prefix + borrowed
+
+def has_env(ref name: str) -> int:
+    v: str = __getenv(name)
+    if __strlen(v) == 0:
+        return 0
+    return 1
+
+def cwd() -> str:
+    return __getcwd()
+
+def get_pid() -> int:
+    return __getpid()
+
+def set_env(ref name: str, ref value: str) -> int:
+    return __setenv(name, value)

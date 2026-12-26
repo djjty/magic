@@ -1,0 +1,133 @@
+class Base64Helper:
+    def __init__(self) -> None:
+        pass
+
+    def alphabet(ref self) -> str:
+        return "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" + ""
+
+    def char_at_idx(ref self, idx: int) -> int:
+        return __char_at(self.alphabet(), idx)
+
+    def val_of(ref self, ch: int) -> int:
+        if ch >= 65:
+            if ch <= 90:
+                return ch - 65
+        if ch >= 97:
+            if ch <= 122:
+                return ch - 71
+        if ch >= 48:
+            if ch <= 57:
+                return ch + 4
+        if ch == 43:
+            return 62
+        if ch == 47:
+            return 63
+        if ch == 61:
+            return 0
+        return 0 - 1
+
+    def is_b64_char(ref self, ch: int) -> int:
+        if self.val_of(ch) >= 0:
+            return 1
+        return 0
+
+    def str_to_bytes(ref self, ref s: str) -> list[byte]:
+        out: list[byte] = []
+        slen: int = __strlen(s)
+        i: int = 0
+        while i < slen:
+            append(out, byte(__char_at(s, i)))
+            i = i + 1
+        return out
+
+    def emit_quad(ref self, b0: int, b1: int, b2: int, have: int) -> str:
+        n: int = b0 * 65536 + b1 * 256 + b2
+        c0: int = self.char_at_idx(__mod(n / 262144, 64))
+        c1: int = self.char_at_idx(__mod(n / 4096, 64))
+        c2: int = self.char_at_idx(__mod(n / 64, 64))
+        c3: int = self.char_at_idx(__mod(n, 64))
+        s0: str = __chr(c0)
+        s1: str = __chr(c1)
+        if have == 1:
+            pad: str = "=="
+            return s0 + s1 + pad
+        if have == 2:
+            pad2: str = "="
+            s2: str = __chr(c2)
+            return s0 + s1 + s2 + pad2
+        s2b: str = __chr(c2)
+        s3: str = __chr(c3)
+        return s0 + s1 + s2b + s3
+
+    def get_byte(ref self, ref data: list[byte], idx: int, default: int) -> int:
+        if idx >= len(data):
+            return default
+        return int32(data[idx])
+
+    def encode_bytes(ref self, ref data: list[byte]) -> str:
+        out: str = ""
+        n: int = len(data)
+        i: int = 0
+        while i < n:
+            b0: int = self.get_byte(data, i, 0)
+            b1: int = self.get_byte(data, i + 1, 0)
+            b2: int = self.get_byte(data, i + 2, 0)
+            have: int = 3
+            if i + 1 >= n:
+                have = 1
+            else:
+                if i + 2 >= n:
+                    have = 2
+            quad: str = self.emit_quad(b0, b1, b2, have)
+            step: str = out + quad
+            out = step
+            i = i + 3
+        return out
+
+    def decode_quad(ref self, ref s: str, idx: int) -> list[byte]:
+        out: list[byte] = []
+        c0: int = __char_at(s, idx)
+        c1: int = __char_at(s, idx + 1)
+        c2: int = __char_at(s, idx + 2)
+        c3: int = __char_at(s, idx + 3)
+        v0: int = self.val_of(c0)
+        v1: int = self.val_of(c1)
+        v2: int = self.val_of(c2)
+        v3: int = self.val_of(c3)
+        n: int = v0 * 262144 + v1 * 4096 + v2 * 64 + v3
+        append(out, byte(__mod(n / 65536, 256)))
+        if c2 == 61:
+            return out
+        append(out, byte(__mod(n / 256, 256)))
+        if c3 == 61:
+            return out
+        append(out, byte(__mod(n, 256)))
+        return out
+
+    def append_bytes(ref self, mut dst: list[byte], ref src: list[byte]) -> int:
+        i: int = 0
+        while i < len(src):
+            append(dst, src[i])
+            i = i + 1
+        return 0
+
+    def decode_str(ref self, ref s: str) -> list[byte]:
+        out: list[byte] = []
+        slen: int = __strlen(s)
+        i: int = 0
+        while i + 3 < slen:
+            _: int = self.append_bytes(out, self.decode_quad(s, i))
+            i = i + 4
+        return out
+
+def encode(ref s: str) -> str:
+    h: base64__Base64Helper = base64__Base64Helper()
+    return h.encode_bytes(h.str_to_bytes(s))
+
+def encode_bytes(ref data: list[byte]) -> str:
+    h: base64__Base64Helper = base64__Base64Helper()
+    return h.encode_bytes(data)
+
+def decode(ref s: str) -> list[byte]:
+    h: base64__Base64Helper = base64__Base64Helper()
+    return h.decode_str(s)

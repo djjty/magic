@@ -1,0 +1,4 @@
+import greet
+
+def main():
+    return greet.hello()

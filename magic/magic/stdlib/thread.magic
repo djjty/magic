@@ -1,0 +1,84 @@
+# Thread primitives and join handles (thin wrappers over runtime intrinsics).
+
+class JoinHandle:
+    handle: int64
+
+    def __init__(self, h: int64) -> None:
+        self.handle = h
+
+    # Blocks and returns the entry function's result. Joining twice is a
+    # runtime error, so the handle is zeroed on the way out.
+    def join(self) -> int64:
+        if self.handle == int64(0):
+            return int64(0)
+        result: int64 = __thread_join(self.handle)
+        self.handle = int64(0)
+        return result
+
+    def is_valid(self) -> bool:
+        if self.handle == int64(0):
+            return false
+        return true
+
+    def raw(self) -> int64:
+        return self.handle
+
+
+class Mutex:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = __mutex_new()
+
+    def drop(self) -> None:
+        __mutex_free(self.handle)
+
+    def lock(self) -> None:
+        __mutex_lock(self.handle)
+
+    def unlock(self) -> None:
+        __mutex_unlock(self.handle)
+
+
+# int64-only for now: a generic Channel[T] needs the monomorphised generic
+# container work that has not landed yet.
+class Channel:
+    handle: int64
+
+    def __init__(self, capacity: int64) -> None:
+        self.handle = __chan_new(capacity)
+
+    def drop(self) -> None:
+        __chan_close(self.handle)
+
+    def send(self, value: int64) -> int:
+        return __chan_send(self.handle, value)
+
+    def recv(self) -> int64:
+        return __chan_recv(self.handle)
+
+    def close(self) -> None:
+        __chan_close(self.handle)
+
+
+# Preferred entry point: returns a JoinHandle rather than a bare int64. A handle
+# whose .is_valid() is false means the thread could not be started. Named
+# `start` rather than `spawn` because `spawn` is a reserved keyword.
+def start(entry: fn(int) -> int, arg: int) -> thread__JoinHandle:
+    return thread__JoinHandle(__thread_spawn(entry, int64(arg)))
+
+
+def join(ref h: thread__JoinHandle) -> int64:
+    return h.join()
+
+
+def spawn_raw(entry: fn(int) -> int, arg: int) -> int64:
+    return __thread_spawn(entry, int64(arg))
+
+
+def join_raw(handle: int64) -> int64:
+    return __thread_join(handle)
+
+
+def handle_from_raw(raw: int64) -> thread__JoinHandle:
+    return thread__JoinHandle(raw)

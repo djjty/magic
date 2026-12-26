@@ -1,0 +1,10 @@
+# UTF-8 text helpers (codepoint-indexed grapheme MVP).
+
+def grapheme_len(ref s: str) -> int:
+    return __grapheme_len(s)
+
+def grapheme_at(ref s: str, index: int) -> int:
+    return __grapheme_at(s, index)
+
+def char_at(ref s: str, index: int) -> int:
+    return __char_at(s, index)

@@ -1,0 +1,7 @@
+def main():
+    msg_len: int = 0
+    try:
+        raise ValueError("bad input")
+    except ValueError as e:
+        msg_len = e.code
+    return msg_len

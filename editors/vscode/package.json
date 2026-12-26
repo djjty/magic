@@ -1,0 +1,201 @@
+{
+  "name": "magic",
+  "displayName": "Magic Language",
+  "description": "Syntax highlighting, LSP, and DAP debugging for the Magic programming language",
+  "version": "0.5.0",
+  "publisher": "magic-lang",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Debuggers",
+    "Formatters",
+    "Linters"
+  ],
+  "keywords": [
+    "magic",
+    "magic-lang",
+    "compiler",
+    "llvm",
+    "ownership"
+  ],
+  "qna": false,
+  "activationEvents": [
+    "onLanguage:magic"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "magic",
+        "aliases": [
+          "Magic",
+          "magic"
+        ],
+        "extensions": [
+          ".magic"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "magic",
+        "scopeName": "source.magic",
+        "path": "./syntaxes/magic.tmLanguage.json"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "magic",
+        "scopes": {
+          "namespace": ["entity.name.namespace.magic"],
+          "class": ["entity.name.type.class.magic"],
+          "enum": ["entity.name.type.enum.magic"],
+          "enumMember": ["constant.language.adt.magic", "entity.name.type.enum.magic"],
+          "interface": ["entity.name.type.trait.magic"],
+          "typeParameter": ["entity.name.type.magic"],
+          "parameter": ["variable.parameter.magic"],
+          "variable": ["variable.other.magic"],
+          "property": ["variable.other.property.magic"],
+          "function": ["entity.name.function.magic", "entity.name.function.call.magic"],
+          "method": ["entity.name.function.member.magic"],
+          "macro": ["entity.name.function.macro.magic"],
+          "type": ["entity.name.type.magic", "storage.type.magic"]
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "magic",
+        "path": "./snippets/magic.json"
+      }
+    ],
+    "commands": [
+      { "command": "magic.runFile", "title": "Run File", "category": "Magic", "icon": "$(play)" },
+      { "command": "magic.buildFile", "title": "Build File", "category": "Magic" },
+      { "command": "magic.restartLsp", "title": "Restart Language Server", "category": "Magic" }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "magic.runFile", "when": "resourceLangId == magic && resourceScheme == file", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "magic.buildFile", "when": "resourceLangId == magic && resourceScheme == file", "group": "magic" }
+      ]
+    },
+    "keybindings": [
+      { "command": "magic.runFile", "key": "ctrl+alt+r", "mac": "cmd+alt+r", "when": "editorTextFocus && editorLangId == magic && resourceScheme == file" },
+      { "command": "magic.buildFile", "key": "ctrl+alt+b", "mac": "cmd+alt+b", "when": "editorTextFocus && editorLangId == magic && resourceScheme == file" }
+    ],
+    "configuration": {
+      "title": "Magic",
+      "properties": {
+        "magic.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the Python interpreter with the magic package installed. Empty auto-detects workspace .venv or PATH."
+        },
+        "magic.lspModule": {
+          "type": "string",
+          "default": "magic.lsp",
+          "description": "Python module to run as the Language Server (passed to python -m)."
+        },
+        "magic.build.debug": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable debug information for Magic: Build File."
+        },
+        "magic.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces communication between VS Code and the Magic Language Server."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "magic",
+        "label": "Magic Debug",
+        "languages": [
+          "magic"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "magic"
+                ]
+              },
+              "request": {
+                "type": "string",
+                "enum": [
+                  "launch"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "Configuration name."
+              },
+              "program": {
+                "type": "string",
+                "description": "Path to the .magic source file to debug."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "description": "Optional integer arguments passed to main()."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "magic",
+            "request": "launch",
+            "name": "Debug Magic File",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Magic: Debug current file",
+            "description": "Launch gdb-backed debug session for the active .magic file",
+            "body": {
+              "type": "magic",
+              "request": "launch",
+              "name": "Debug ${1:${TM_FILENAME}}",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,34 @@
+private def _true_str() -> str:
+    return "true" + ""
+
+private def _false_str() -> str:
+    return "false" + ""
+
+def int_to_str(n: int) -> str:
+    return __int_to_str(n)
+
+def str_to_int(ref s: str) -> int:
+    return __str_to_int(s)
+
+def chr(code: int) -> str:
+    return __chr(code)
+
+def ord(ref s: str) -> int:
+    return __char_at(s, 0)
+
+def int64_to_str(n: int64) -> str:
+    return __int64_to_str(n)
+
+def str_to_int64(ref s: str) -> int64:
+    return __str_to_int64(s)
+
+def float64_to_str(x: float64) -> str:
+    return __float64_to_str(x)
+
+def str_to_float64(ref s: str) -> float64:
+    return __str_to_float64(s)
+
+def bool_to_str(b: bool) -> str:
+    if b:
+        return _true_str()
+    return _false_str()

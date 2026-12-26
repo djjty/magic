@@ -1,0 +1,34 @@
+class ResultInt:
+    ok: bool
+    value: int
+    error: str
+
+    def __init__(self, ok: bool, value: int, error: str) -> None:
+        self.ok = ok
+        self.value = value
+        self.error = error
+
+class ResultStr:
+    ok: bool
+    value: str
+    error: str
+
+    def __init__(self, ok: bool, value: str, error: str) -> None:
+        self.ok = ok
+        self.value = value
+        self.error = error
+
+def ok_int(value: int) -> errors__ResultInt:
+    empty: str = ""
+    return errors__ResultInt(true, value, empty)
+
+def err_int(msg: str) -> errors__ResultInt:
+    return errors__ResultInt(false, 0, msg)
+
+def ok_str(value: str) -> errors__ResultStr:
+    empty: str = ""
+    return errors__ResultStr(true, value, empty)
+
+def err_str(msg: str) -> errors__ResultStr:
+    empty: str = ""
+    return errors__ResultStr(false, empty, msg)

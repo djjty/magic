@@ -1,0 +1,9 @@
+import math
+import str
+import sys
+
+def main():
+    x: int = math.mul(3, 4)
+    y: int = str.len("magic")
+    z: int = sys.exit(0)
+    return x + y + z

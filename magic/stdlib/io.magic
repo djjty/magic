@@ -1,0 +1,47 @@
+def println(s: str) -> int:
+    print(s)
+    return 0
+
+def print_int(n: int) -> int:
+    s: str = __int_to_str(n)
+    print(s)
+    return 0
+
+class Buffer:
+    data: list[byte]
+
+    def __init__(self) -> None:
+        self.data = []
+
+    def write(ref self, ref s: str) -> int:
+        slen: int = __strlen(s)
+        i: int = 0
+        while i < slen:
+            append(self.data, byte(__char_at(s, i)))
+            i = i + 1
+        return slen
+
+    def getvalue_at(ref self, idx: int) -> str:
+        if idx >= len(self.data):
+            a: str = ""
+            b: str = ""
+            return a + b
+        code: int = int32(self.data[idx])
+        piece: str = __chr(code)
+        rest: str = self.getvalue_at(idx + 1)
+        return piece + rest
+
+    def getvalue(ref self) -> str:
+        return self.getvalue_at(0)
+
+def open_memory() -> io__Buffer:
+    return io__Buffer()
+
+def write_stderr(ref s: str) -> int:
+    return __write_stderr(s)
+
+def write_stdout(ref s: str) -> int:
+    return __write_stdout(s)
+
+def read_line_stdin() -> str:
+    return __read_stdin_line()

@@ -1,0 +1,14 @@
+def now() -> int64:
+    return __time64()
+
+def now_ms() -> int64:
+    return __now_ms()
+
+def monotonic() -> int64:
+    return __monotonic_ms()
+
+def sleep_ms(ms: int) -> int:
+    return __sleep_ms(ms)
+
+def perf_counter() -> int64:
+    return __perf_counter()

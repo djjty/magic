@@ -1,0 +1,25 @@
+def assert_eq_int(a: int, b: int) -> int:
+    if a != b:
+        print("assert_eq_int failed")
+        _: int = __exit(1)
+    return 0
+
+def assert_true(v: bool) -> int:
+    if v:
+        return 0
+    print("assert_true failed")
+    _: int = __exit(1)
+    return 0
+
+def assert_false(v: bool) -> int:
+    if v:
+        print("assert_false failed")
+        _: int = __exit(1)
+    return 0
+    return 0
+
+def assert_eq_str(ref a: str, ref b: str) -> int:
+    if __streq(a, b) == 0:
+        print("assert_eq_str failed")
+        _: int = __exit(1)
+    return 0

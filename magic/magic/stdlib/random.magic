@@ -1,0 +1,218 @@
+import math
+
+# Pseudo-random numbers.
+#
+# The module-level generator is Wichmann-Hill, held by the runtime, so a given
+# seed produces the same stream on every platform (C `rand` does not). The
+# PrngState API below is the same algorithm with caller-owned state, for when a
+# reproducible stream must be independent of the global one.
+
+def seed(n: int) -> int:
+    return __wh_seed(n)
+
+# Seeds from the wall clock and the process id, for when reproducibility is not
+# wanted.
+def seed_auto() -> int:
+    mix: int = int32(__time64()) + __getpid()
+    return __wh_seed(mix)
+
+def next_int() -> int:
+    return __wh_next()
+
+def random_below(n: int) -> int:
+    if n <= 0:
+        return 0
+    return __mod(__wh_next(), n)
+
+def randint(a: int, b: int) -> int:
+    span: int = b - a + 1
+    if span <= 0:
+        return a
+    return a + __mod(__wh_next(), span)
+
+def random_range(lo: int, hi: int) -> int:
+    span: int = hi - lo + 1
+    if span <= 0:
+        return lo
+    return lo + __mod(__wh_next(), span)
+
+def choice(ref items: list[int]) -> int:
+    if len(items) == 0:
+        return 0
+    idx: int = __mod(__wh_next(), len(items))
+    return items[idx]
+
+# --- floating point -----------------------------------------------------
+
+# Uniform in [0.0, 1.0).
+def random_float() -> float64:
+    return __wh_float()
+
+# Uniform in [lo, hi).
+def uniform(lo: float64, hi: float64) -> float64:
+    return lo + (hi - lo) * __wh_float()
+
+# Box-Muller transform; `stddev` must be positive.
+def normal(mean: float64, stddev: float64) -> float64:
+    u1: float64 = __wh_float()
+    if u1 <= float64(0.0):
+        tiny: float64 = float64(0.0000000001)
+        u1 = tiny
+    u2: float64 = __wh_float()
+    radius: float64 = math.sqrt(float64(0.0) - float64(2.0) * math.log(u1))
+    angle: float64 = float64(6.283185307179586) * u2
+    return mean + stddev * radius * math.cos(angle)
+
+# Inverse-transform sampling; `rate` must be positive.
+def exponential(rate: float64) -> float64:
+    if rate <= float64(0.0):
+        return float64(0.0)
+    u: float64 = __wh_float()
+    if u >= float64(1.0):
+        capped: float64 = float64(0.9999999999)
+        u = capped
+    return (float64(0.0) - math.log(float64(1.0) - u)) / rate
+
+# --- in-place shuffling -------------------------------------------------
+
+# Fisher-Yates over the global generator.
+def shuffle(mut items: list[int]) -> int:
+    n: int = len(items)
+    i: int = n - 1
+    while i > 0:
+        j: int = __mod(__wh_next(), i + 1)
+        tmp: int = items[i]
+        items[i] = items[j]
+        items[j] = tmp
+        i = i - 1
+    return n
+
+# Returns a shuffled copy, leaving `items` untouched.
+def shuffled(ref items: list[int]) -> list[int]:
+    out: list[int] = []
+    i: int = 0
+    while i < len(items):
+        append(out, items[i])
+        i = i + 1
+    n: int = len(out)
+    k: int = n - 1
+    while k > 0:
+        j: int = __mod(__wh_next(), k + 1)
+        tmp: int = out[k]
+        out[k] = out[j]
+        out[j] = tmp
+        k = k - 1
+    return out
+
+def sample_below(n: int, count: int) -> list[int]:
+    out: list[int] = []
+    if n <= 0:
+        return out
+    pool: list[int] = []
+    i: int = 0
+    while i < n:
+        append(pool, i)
+        i = i + 1
+    k: int = n - 1
+    while k > 0:
+        j: int = __mod(__wh_next(), k + 1)
+        tmp: int = pool[k]
+        pool[k] = pool[j]
+        pool[j] = tmp
+        k = k - 1
+    take: int = count
+    if take > n:
+        take = n
+    m: int = 0
+    while m < take:
+        append(out, pool[m])
+        m = m + 1
+    return out
+
+# --- caller-owned Wichmann-Hill state -----------------------------------
+
+class PrngState:
+    s0: int
+    s1: int
+    s2: int
+
+    def __init__(self) -> None:
+        self.s0 = 1
+        self.s1 = 1
+        self.s2 = 1
+
+class RandomHelper:
+    def __init__(self) -> None:
+        pass
+
+    def prng_seed(ref self, seed: int) -> random__PrngState:
+        st: random__PrngState = random__PrngState()
+        st.s0 = __mod(seed, 30268)
+        if st.s0 <= 0:
+            st.s0 = 1
+        st.s1 = __mod(seed * 17 + 1, 30306)
+        if st.s1 <= 0:
+            st.s1 = 1
+        st.s2 = __mod(seed * 31 + 2, 30322)
+        if st.s2 <= 0:
+            st.s2 = 1
+        return st
+
+    def prng_next(ref self, ref st: random__PrngState) -> int:
+        st.s0 = __mod(171 * st.s0, 30269)
+        st.s1 = __mod(172 * st.s1, 30307)
+        st.s2 = __mod(170 * st.s2, 30323)
+        mix: int = st.s0 * 30307 + st.s1 * 30269 + st.s2
+        return __mod(mix, 2147483647)
+
+    def prng_float(ref self, ref st: random__PrngState) -> float64:
+        n: int = self.prng_next(st)
+        return float64(n) / float64(2147483647.0)
+
+    def random_range_prng(ref self, ref st: random__PrngState, lo: int, hi: int) -> int:
+        span: int = hi - lo + 1
+        if span <= 0:
+            return lo
+        n: int = self.prng_next(st)
+        return lo + __mod(n, span)
+
+    def choice_prng(ref self, ref st: random__PrngState, ref items: list[int]) -> int:
+        if len(items) == 0:
+            return 0
+        idx: int = __mod(self.prng_next(st), len(items))
+        return items[idx]
+
+    def shuffle_prng(ref self, ref st: random__PrngState, mut items: list[int]) -> int:
+        n: int = len(items)
+        i: int = n - 1
+        while i > 0:
+            j: int = __mod(self.prng_next(st), i + 1)
+            tmp: int = items[i]
+            items[i] = items[j]
+            items[j] = tmp
+            i = i - 1
+        return n
+
+def prng_seed(seed: int) -> random__PrngState:
+    h: random__RandomHelper = random__RandomHelper()
+    return h.prng_seed(seed)
+
+def prng_next(ref st: random__PrngState) -> int:
+    h: random__RandomHelper = random__RandomHelper()
+    return h.prng_next(st)
+
+def prng_float(ref st: random__PrngState) -> float64:
+    h: random__RandomHelper = random__RandomHelper()
+    return h.prng_float(st)
+
+def random_range_prng(ref st: random__PrngState, lo: int, hi: int) -> int:
+    h: random__RandomHelper = random__RandomHelper()
+    return h.random_range_prng(st, lo, hi)
+
+def choice_prng(ref st: random__PrngState, ref items: list[int]) -> int:
+    h: random__RandomHelper = random__RandomHelper()
+    return h.choice_prng(st, items)
+
+def shuffle_prng(ref st: random__PrngState, mut items: list[int]) -> int:
+    h: random__RandomHelper = random__RandomHelper()
+    return h.shuffle_prng(st, items)

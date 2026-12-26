@@ -1,0 +1,292 @@
+class TcpSocket:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+
+
+class TcpListener:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+
+
+class UdpSocket:
+    handle: int64
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+
+
+class ConnectTask:
+    host: str
+    port: int
+    handle: int64
+    started: bool
+    done: bool
+
+    def __init__(self) -> None:
+        self.host = ""
+        self.port = 0
+        self.handle = int64(0)
+        self.started = false
+        self.done = false
+
+    def poll(self) -> int:
+        if self.done:
+            return 1
+        if self.started == false:
+            self.handle = __sock_connect_begin(self.host, self.port)
+            self.started = true
+            if self.handle == int64(0):
+                self.done = true
+                return 1
+            _: int = __poll_register_sock(self.handle)
+        st: int = __sock_connect_poll(self.handle)
+        if st == 1:
+            self.done = true
+            return 1
+        if st < 0:
+            _: int = __sock_close(self.handle)
+            self.handle = int64(0)
+            self.done = true
+            return 1
+        return 0
+
+    def get(self) -> socket__TcpSocket:
+        s: socket__TcpSocket = socket__TcpSocket()
+        s.handle = self.handle
+        return s
+
+
+class WriteTask:
+    handle: int64
+    data: str
+    done: bool
+    result: int
+    registered: bool
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+        self.data = ""
+        self.done = false
+        self.result = 0
+        self.registered = false
+
+    def poll(self) -> int:
+        if self.done:
+            return 1
+        if self.registered == false:
+            _: int = __poll_register_sock(self.handle)
+            self.registered = true
+        if __sock_ready_write(self.handle) == 1:
+            self.result = __sock_send(self.handle, self.data)
+            self.done = true
+            return 1
+        return 0
+
+    def get(self) -> int:
+        return self.result
+
+
+class ReadTask:
+    handle: int64
+    max_bytes: int
+    done: bool
+    result: str
+    registered: bool
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+        self.max_bytes = 0
+        self.done = false
+        self.result = ""
+        self.registered = false
+
+    def poll(self) -> int:
+        if self.done:
+            return 1
+        if self.registered == false:
+            _: int = __poll_register_sock(self.handle)
+            self.registered = true
+        if __sock_ready_read(self.handle) == 1:
+            self.result = __sock_recv(self.handle, self.max_bytes)
+            self.done = true
+            return 1
+        return 0
+
+    def get(self) -> str:
+        return self.result
+
+
+class AcceptTask:
+    handle: int64
+    done: bool
+    result: int64
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+        self.done = false
+        self.result = int64(0)
+
+    def poll(self) -> int:
+        if self.done:
+            return 1
+        # Listening sockets are polled here instead of through
+        # __poll_register_sock: WSAPoll rejects POLLOUT on a listener, and the
+        # shared registration set always requests it.
+        h: int64 = __sock_accept_nb(self.handle)
+        if h > int64(0):
+            self.result = h
+            self.done = true
+            return 1
+        if h < int64(0):
+            self.result = int64(0)
+            self.done = true
+            return 1
+        return 0
+
+    # Mirrors ConnectTask.get() so that `await socket.accept_async(...)` can be
+    # wired up later. Manual poll loops should use get_handle() plus
+    # socket.from_handle(): codegen cannot infer the class of a variable
+    # assigned from a method call.
+    def get(self) -> socket__TcpSocket:
+        s: socket__TcpSocket = socket__TcpSocket()
+        s.handle = self.result
+        return s
+
+    def get_handle(ref self) -> int64:
+        return self.result
+
+
+def from_handle(h: int64) -> socket__TcpSocket:
+    s: socket__TcpSocket = socket__TcpSocket()
+    s.handle = h
+    return s
+
+def connect(ref host: str, port: int) -> socket__TcpSocket:
+    s: socket__TcpSocket = socket__TcpSocket()
+    s.handle = __sock_connect(host, port)
+    return s
+
+def connect_async(host: str, port: int) -> socket__ConnectTask:
+    t: socket__ConnectTask = socket__ConnectTask()
+    t.host = host
+    t.port = port
+    return t
+
+def write_async(ref s: socket__TcpSocket, data: str) -> socket__WriteTask:
+    t: socket__WriteTask = socket__WriteTask()
+    t.handle = s.handle
+    t.data = data
+    return t
+
+def read_async(ref s: socket__TcpSocket, max_bytes: int) -> socket__ReadTask:
+    t: socket__ReadTask = socket__ReadTask()
+    t.handle = s.handle
+    t.max_bytes = max_bytes
+    return t
+
+def send(ref s: socket__TcpSocket, ref data: str) -> int:
+    return __sock_send(s.handle, data)
+
+def recv(ref s: socket__TcpSocket, max_bytes: int) -> str:
+    return __sock_recv(s.handle, max_bytes)
+
+def close(ref s: socket__TcpSocket) -> int:
+    if s.handle == int64(0):
+        return 0
+    _: int = __sock_close(s.handle)
+    s.handle = int64(0)
+    return 0
+
+def set_timeout(ref s: socket__TcpSocket, timeout_ms: int) -> int:
+    return __sock_set_timeout(s.handle, timeout_ms)
+
+def peer_port(ref s: socket__TcpSocket) -> int:
+    return __sock_peer_port(s.handle)
+
+# --- TCP server ---------------------------------------------------------
+# `host` is taken by value because the underlying intrinsic consumes it; pass a
+# literal or a string you no longer need. An empty host binds the IPv4 wildcard
+# and port 0 asks the OS for a free port, readable via local_port().
+
+def listen(host: str, port: int, backlog: int) -> socket__TcpListener:
+    srv: socket__TcpListener = socket__TcpListener()
+    srv.handle = __sock_listen(host, port, backlog)
+    return srv
+
+def local_port(ref srv: socket__TcpListener) -> int:
+    return __sock_local_port(srv.handle)
+
+def accept(ref srv: socket__TcpListener) -> socket__TcpSocket:
+    s: socket__TcpSocket = socket__TcpSocket()
+    h: int64 = __sock_accept(srv.handle)
+    if h > int64(0):
+        s.handle = h
+    return s
+
+# Returns a socket whose handle is 0 when the timeout expires.
+def accept_timeout(ref srv: socket__TcpListener, timeout_ms: int) -> socket__TcpSocket:
+    s: socket__TcpSocket = socket__TcpSocket()
+    h: int64 = __sock_accept_timeout(srv.handle, timeout_ms)
+    if h > int64(0):
+        s.handle = h
+    return s
+
+def accept_ready(ref srv: socket__TcpListener) -> int:
+    return __sock_ready_accept(srv.handle)
+
+def accept_async(ref srv: socket__TcpListener) -> socket__AcceptTask:
+    t: socket__AcceptTask = socket__AcceptTask()
+    t.handle = srv.handle
+    return t
+
+def listener_close(ref srv: socket__TcpListener) -> int:
+    if srv.handle == int64(0):
+        return 0
+    _: int = __sock_close(srv.handle)
+    srv.handle = int64(0)
+    return 0
+
+# --- UDP ---------------------------------------------------------------
+
+def udp_open(host: str, port: int) -> socket__UdpSocket:
+    u: socket__UdpSocket = socket__UdpSocket()
+    u.handle = __sock_udp_open(host, port)
+    return u
+
+def udp_local_port(ref u: socket__UdpSocket) -> int:
+    return __sock_local_port(u.handle)
+
+def udp_set_timeout(ref u: socket__UdpSocket, timeout_ms: int) -> int:
+    return __sock_set_timeout(u.handle, timeout_ms)
+
+def sendto(ref u: socket__UdpSocket, host: str, port: int, data: str) -> int:
+    return __sock_sendto(u.handle, host, port, data)
+
+# recvfrom pairs with udp_peer_port / udp_peer_ip4, which describe the sender of
+# the datagram this call returned.
+def recvfrom(ref u: socket__UdpSocket, max_bytes: int) -> str:
+    return __sock_recv(u.handle, max_bytes)
+
+def udp_peer_port(ref u: socket__UdpSocket) -> int:
+    return __sock_peer_port(u.handle)
+
+def udp_peer_ip4(ref u: socket__UdpSocket) -> int64:
+    return __sock_peer_ip4(u.handle)
+
+# After connecting, send()/recv() style traffic can use udp_send / recvfrom.
+def udp_connect(ref u: socket__UdpSocket, host: str, port: int) -> int:
+    return __sock_udp_connect(u.handle, host, port)
+
+def udp_send(ref u: socket__UdpSocket, ref data: str) -> int:
+    return __sock_send(u.handle, data)
+
+def udp_close(ref u: socket__UdpSocket) -> int:
+    if u.handle == int64(0):
+        return 0
+    _: int = __sock_close(u.handle)
+    u.handle = int64(0)
+    return 0

@@ -1,0 +1,69 @@
+import str
+
+# Filesystem metadata and directory operations.
+#
+# is_dir / is_file / mtime / rename copy their path arguments before handing
+# them to the runtime: the underlying intrinsics take ownership of the string
+# (they are not registered as borrowing in the compiler's intrinsic tables), so
+# the copy is what keeps `ref path` usable in the caller.
+
+class FsHelper:
+    def __init__(self) -> None:
+        pass
+
+    def split_dir_lines(ref self, ref raw: str) -> list[str]:
+        if __strlen(raw) == 0:
+            result: list[str] = []
+            return result
+        parts: list[str] = str.split(raw, "\n")
+        return parts
+
+def exists(ref path: str) -> bool:
+    if __fs_exists(path) == 1:
+        return true
+    return false
+
+def remove(ref path: str) -> int:
+    return __fs_remove(path)
+
+def rmdir(ref path: str) -> int:
+    owned: str = str.slice(path, 0, __strlen(path))
+    return __fs_rmdir(owned)
+
+def mkdir(ref path: str) -> int:
+    return __fs_mkdir(path)
+
+def list_dir(ref path: str) -> list[str]:
+    h: fs__FsHelper = fs__FsHelper()
+    raw: str = __fs_list_dir(path)
+    return h.split_dir_lines(raw)
+
+def stat_size(ref path: str) -> int64:
+    return __fs_stat_size(path)
+
+def is_dir(ref path: str) -> bool:
+    if __fs_exists(path) == 0:
+        return false
+    owned: str = str.slice(path, 0, __strlen(path))
+    if __fs_is_dir(owned) == 1:
+        return true
+    return false
+
+def is_file(ref path: str) -> bool:
+    if __fs_exists(path) == 0:
+        return false
+    owned: str = str.slice(path, 0, __strlen(path))
+    if __fs_is_dir(owned) == 1:
+        return false
+    return true
+
+# Seconds since the Unix epoch, or -1 when the path cannot be stat'ed.
+def mtime(ref path: str) -> int64:
+    owned: str = str.slice(path, 0, __strlen(path))
+    return __fs_mtime(owned)
+
+# Moves `src` onto `dst`, replacing an existing `dst`. Returns 0 on success.
+def rename(ref src: str, ref dst: str) -> int:
+    owned_src: str = str.slice(src, 0, __strlen(src))
+    owned_dst: str = str.slice(dst, 0, __strlen(dst))
+    return __fs_rename(owned_src, owned_dst)

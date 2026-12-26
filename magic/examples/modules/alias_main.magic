@@ -1,0 +1,4 @@
+import utils as u
+
+def main():
+    return u.double(5)

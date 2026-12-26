@@ -1,0 +1,13 @@
+class ValueError:
+    code: int
+
+def foo() -> int:
+    try:
+        raise ValueError(1)
+    except ValueError:
+        return 0
+    except:
+        return -1
+
+def main():
+    return foo()

@@ -1,0 +1,587 @@
+class Date:
+    year: int
+    month: int
+    day: int
+
+    def __init__(self, year: int, month: int, day: int) -> None:
+        self.year = year
+        self.month = month
+        self.day = day
+
+class Time:
+    hour: int
+    minute: int
+    second: int
+    micro: int
+
+    def __init__(self, hour: int, minute: int, second: int, micro: int) -> None:
+        self.hour = hour
+        self.minute = minute
+        self.second = second
+        self.micro = micro
+
+class DateTime:
+    date: datetime__Date
+    time: datetime__Time
+
+    def __init__(self, date: datetime__Date, time: datetime__Time) -> None:
+        self.date = date
+        self.time = time
+
+class DatetimeHelper:
+    def __init__(self) -> None:
+        pass
+
+    # A freshly allocated "": callers own every str a stdlib function returns,
+    # so handing back a literal would leave their drop glue freeing module data.
+    def empty(ref self) -> str:
+        a: str = ""
+        b: str = ""
+        return a + b
+
+    def is_leap(self, year: int) -> int:
+        if __mod(year, 400) == 0:
+            return 1
+        if __mod(year, 100) == 0:
+            return 0
+        if __mod(year, 4) == 0:
+            return 1
+        return 0
+
+    def days_in_year(self, year: int) -> int:
+        if self.is_leap(year) == 1:
+            return 366
+        return 365
+
+    def days_in_month(self, year: int, month: int) -> int:
+        if month == 2:
+            if self.is_leap(year) == 1:
+                return 29
+            return 28
+        if month == 4:
+            return 30
+        if month == 6:
+            return 30
+        if month == 9:
+            return 30
+        if month == 11:
+            return 30
+        return 31
+
+    def from_epoch(self, secs: int64) -> datetime__DateTime:
+        return self.from_epoch_parts(secs, 0)
+
+    def from_epoch_parts(self, secs: int64, micro: int) -> datetime__DateTime:
+        day_secs: int64 = int64(86400)
+        hour_secs: int64 = int64(3600)
+        minute_secs: int64 = int64(60)
+        days: int64 = secs / day_secs
+        rem: int64 = secs - days * day_secs
+        if rem < int64(0):
+            rem = rem + day_secs
+            days = days - int64(1)
+        hour: int = int32(rem / int64(3600))
+        rem = rem - int64(hour) * int64(3600)
+        minute: int = int32(rem / int64(60))
+        rem = rem - int64(minute) * int64(60)
+        second: int = int32(rem)
+        year: int = 1970
+        day_count: int64 = days
+        while day_count >= int64(self.days_in_year(year)):
+            day_count = day_count - int64(self.days_in_year(year))
+            year = year + 1
+        month: int = 1
+        while day_count >= int64(self.days_in_month(year, month)):
+            day_count = day_count - int64(self.days_in_month(year, month))
+            month = month + 1
+        day: int = int32(day_count + int64(1))
+        d: datetime__Date = datetime__Date(year, month, day)
+        t: datetime__Time = datetime__Time(hour, minute, second, micro)
+        return datetime__DateTime(d, t)
+
+    # Whole seconds since the Unix epoch. The `micro` field is sub-second and
+    # therefore does not contribute here; use to_epoch_micros / to_epoch_millis
+    # when sub-second precision matters.
+    def to_epoch(ref self, ref dt: datetime__DateTime) -> int64:
+        day_secs: int64 = int64(86400)
+        hour_secs: int64 = int64(3600)
+        minute_secs: int64 = int64(60)
+        total: int64 = int64(0)
+        y: int = 1970
+        while y < dt.date.year:
+            total = total + int64(self.days_in_year(y)) * day_secs
+            y = y + 1
+        m: int = 1
+        while m < dt.date.month:
+            total = total + int64(self.days_in_month(dt.date.year, m)) * day_secs
+            m = m + 1
+        total = total + int64(dt.date.day - 1) * day_secs
+        total = total + int64(dt.time.hour) * hour_secs
+        total = total + int64(dt.time.minute) * minute_secs
+        total = total + int64(dt.time.second)
+        return total
+
+    def to_epoch_micros(ref self, ref dt: datetime__DateTime) -> int64:
+        return self.to_epoch(dt) * int64(1000000) + int64(dt.time.micro)
+
+    def to_epoch_millis(ref self, ref dt: datetime__DateTime) -> int64:
+        return self.to_epoch(dt) * int64(1000) + int64(dt.time.micro / 1000)
+
+    def from_epoch_micros(ref self, us: int64) -> datetime__DateTime:
+        million: int64 = int64(1000000)
+        secs: int64 = us / million
+        rem: int64 = us - secs * million
+        if rem < int64(0):
+            rem = rem + million
+            secs = secs - int64(1)
+        return self.from_epoch_parts(secs, int32(rem))
+
+    def from_epoch_millis(ref self, ms: int64) -> datetime__DateTime:
+        thousand: int64 = int64(1000)
+        secs: int64 = ms / thousand
+        rem: int64 = ms - secs * thousand
+        if rem < int64(0):
+            rem = rem + thousand
+            secs = secs - int64(1)
+        return self.from_epoch_parts(secs, int32(rem) * 1000)
+
+    def pad2(self, n: int) -> str:
+        if n < 10:
+            zero: str = "0"
+            digit: str = __int_to_str(n)
+            return zero + digit
+        return __int_to_str(n)
+
+    # Zero-pad `n` on the left to at least `width` characters.
+    def pad(ref self, n: int, width: int) -> str:
+        body: str = __int_to_str(n)
+        out: str = ""
+        pad_len: int = width - __strlen(body)
+        i: int = 0
+        while i < pad_len:
+            zero: str = "0"
+            step: str = out + zero
+            out = step
+            i = i + 1
+        result: str = out + body
+        return result
+
+    # 1..366
+    def day_of_year(ref self, ref dt: datetime__DateTime) -> int:
+        total: int = dt.date.day
+        m: int = 1
+        while m < dt.date.month:
+            total = total + self.days_in_month(dt.date.year, m)
+            m = m + 1
+        return total
+
+    # 0 = Sunday .. 6 = Saturday (1970-01-01 was a Thursday).
+    def weekday(ref self, ref dt: datetime__DateTime) -> int:
+        days: int64 = self.to_epoch(dt) / int64(86400)
+        if self.to_epoch(dt) < int64(0):
+            days = days - int64(1)
+        shifted: int64 = days + int64(4)
+        dow: int = int32(shifted - shifted / int64(7) * int64(7))
+        if dow < 0:
+            dow = dow + 7
+        return dow
+
+    def weekday_short(ref self, dow: int) -> str:
+        if dow == 0:
+            return "Sun"
+        if dow == 1:
+            return "Mon"
+        if dow == 2:
+            return "Tue"
+        if dow == 3:
+            return "Wed"
+        if dow == 4:
+            return "Thu"
+        if dow == 5:
+            return "Fri"
+        return "Sat"
+
+    def weekday_long(ref self, dow: int) -> str:
+        if dow == 0:
+            return "Sunday"
+        if dow == 1:
+            return "Monday"
+        if dow == 2:
+            return "Tuesday"
+        if dow == 3:
+            return "Wednesday"
+        if dow == 4:
+            return "Thursday"
+        if dow == 5:
+            return "Friday"
+        return "Saturday"
+
+    def month_short(ref self, month: int) -> str:
+        if month == 1:
+            return "Jan"
+        if month == 2:
+            return "Feb"
+        if month == 3:
+            return "Mar"
+        if month == 4:
+            return "Apr"
+        if month == 5:
+            return "May"
+        if month == 6:
+            return "Jun"
+        if month == 7:
+            return "Jul"
+        if month == 8:
+            return "Aug"
+        if month == 9:
+            return "Sep"
+        if month == 10:
+            return "Oct"
+        if month == 11:
+            return "Nov"
+        return "Dec"
+
+    def month_long(ref self, month: int) -> str:
+        if month == 1:
+            return "January"
+        if month == 2:
+            return "February"
+        if month == 3:
+            return "March"
+        if month == 4:
+            return "April"
+        if month == 5:
+            return "May"
+        if month == 6:
+            return "June"
+        if month == 7:
+            return "July"
+        if month == 8:
+            return "August"
+        if month == 9:
+            return "September"
+        if month == 10:
+            return "October"
+        if month == 11:
+            return "November"
+        return "December"
+
+    def hour12(ref self, hour: int) -> int:
+        h: int = __mod(hour, 12)
+        if h == 0:
+            return 12
+        return h
+
+    # Expand one strftime directive character.
+    def expand_spec(ref self, ref dt: datetime__DateTime, spec: int) -> str:
+        if spec == 37:
+            return "%"
+        if spec == 89:
+            return self.pad(dt.date.year, 4)
+        if spec == 121:
+            return self.pad(__mod(dt.date.year, 100), 2)
+        if spec == 109:
+            return self.pad(dt.date.month, 2)
+        if spec == 100:
+            return self.pad(dt.date.day, 2)
+        if spec == 72:
+            return self.pad(dt.time.hour, 2)
+        if spec == 73:
+            return self.pad(self.hour12(dt.time.hour), 2)
+        if spec == 77:
+            return self.pad(dt.time.minute, 2)
+        if spec == 83:
+            return self.pad(dt.time.second, 2)
+        if spec == 102:
+            return self.pad(dt.time.micro, 6)
+        if spec == 106:
+            return self.pad(self.day_of_year(dt), 3)
+        if spec == 97:
+            return self.weekday_short(self.weekday(dt))
+        if spec == 65:
+            return self.weekday_long(self.weekday(dt))
+        if spec == 98:
+            return self.month_short(dt.date.month)
+        if spec == 66:
+            return self.month_long(dt.date.month)
+        if spec == 112:
+            if dt.time.hour < 12:
+                return "AM"
+            return "PM"
+        if spec == 115:
+            return __int64_to_str(self.to_epoch(dt))
+        # Unknown directive: emit it verbatim so nothing is silently dropped.
+        percent: str = "%"
+        raw: str = __chr(spec)
+        return percent + raw
+
+    # strftime subset: %Y %y %m %d %H %I %M %S %f %j %a %A %b %B %p %s %%.
+    def format_datetime(ref self, ref dt: datetime__DateTime, ref fmt: str) -> str:
+        out: str = self.empty()
+        flen: int = __strlen(fmt)
+        i: int = 0
+        while i < flen:
+            ch: int = __char_at(fmt, i)
+            if ch == 37:
+                spec: int = 37
+                if i + 1 < flen:
+                    spec = __char_at(fmt, i + 1)
+                    i = i + 2
+                else:
+                    i = i + 1
+                piece: str = self.expand_spec(dt, spec)
+                step: str = out + piece
+                out = step
+            else:
+                lit: str = __chr(ch)
+                step2: str = out + lit
+                out = step2
+                i = i + 1
+        return out
+
+    def is_digit(ref self, ch: int) -> int:
+        if ch >= 48:
+            if ch <= 57:
+                return 1
+        return 0
+
+    # Number of consecutive ASCII digits starting at `start`.
+    def digit_run(ref self, ref text: str, start: int) -> int:
+        tlen: int = __strlen(text)
+        i: int = start
+        while i < tlen:
+            if self.is_digit(__char_at(text, i)) == 1:
+                i = i + 1
+            else:
+                tlen = i
+        return i - start
+
+    # Read up to `width` digits starting at `start`; -1 when there are none.
+    def read_int(ref self, ref text: str, start: int, width: int) -> int:
+        tlen: int = __strlen(text)
+        value: int = 0
+        seen: int = 0
+        i: int = start
+        limit: int = start + width
+        if limit > tlen:
+            limit = tlen
+        while i < limit:
+            ch: int = __char_at(text, i)
+            if self.is_digit(ch) == 1:
+                value = value * 10 + (ch - 48)
+                seen = seen + 1
+                i = i + 1
+            else:
+                i = limit
+        if seen == 0:
+            return 0 - 1
+        return value
+
+    # Scale a fractional-second field written with `digits` digits to microseconds.
+    def scale_micro(ref self, value: int, digits: int) -> int:
+        v: int = value
+        d: int = digits
+        while d > 6:
+            v = v / 10
+            d = d - 1
+        while d < 6:
+            v = v * 10
+            d = d + 1
+        return v
+
+    # Inverse of format_datetime for the numeric directives
+    # (%Y %y %m %d %H %I %M %S %f %j). Literal characters in `fmt` must line up
+    # with `text`; unparsable fields keep their epoch defaults.
+    def parse_datetime(ref self, ref text: str, ref fmt: str) -> datetime__DateTime:
+        year: int = 1970
+        month: int = 1
+        day: int = 1
+        hour: int = 0
+        minute: int = 0
+        second: int = 0
+        micro: int = 0
+        day_of_year: int = 0
+        tpos: int = 0
+        i: int = 0
+        flen: int = __strlen(fmt)
+        while i < flen:
+            ch: int = __char_at(fmt, i)
+            if ch == 37:
+                spec: int = 37
+                if i + 1 < flen:
+                    spec = __char_at(fmt, i + 1)
+                    i = i + 2
+                else:
+                    i = i + 1
+                if spec == 37:
+                    tpos = tpos + 1
+                if spec == 89:
+                    got: int = self.read_int(text, tpos, 4)
+                    if got >= 0:
+                        year = got
+                    tpos = tpos + 4
+                if spec == 121:
+                    got2: int = self.read_int(text, tpos, 2)
+                    if got2 >= 0:
+                        year = 2000 + got2
+                    tpos = tpos + 2
+                if spec == 109:
+                    got3: int = self.read_int(text, tpos, 2)
+                    if got3 >= 0:
+                        month = got3
+                    tpos = tpos + 2
+                if spec == 100:
+                    got4: int = self.read_int(text, tpos, 2)
+                    if got4 >= 0:
+                        day = got4
+                    tpos = tpos + 2
+                if spec == 72:
+                    got5: int = self.read_int(text, tpos, 2)
+                    if got5 >= 0:
+                        hour = got5
+                    tpos = tpos + 2
+                if spec == 73:
+                    got6: int = self.read_int(text, tpos, 2)
+                    if got6 >= 0:
+                        hour = got6
+                    tpos = tpos + 2
+                if spec == 77:
+                    got7: int = self.read_int(text, tpos, 2)
+                    if got7 >= 0:
+                        minute = got7
+                    tpos = tpos + 2
+                if spec == 83:
+                    got8: int = self.read_int(text, tpos, 2)
+                    if got8 >= 0:
+                        second = got8
+                    tpos = tpos + 2
+                if spec == 106:
+                    got9: int = self.read_int(text, tpos, 3)
+                    if got9 >= 0:
+                        day_of_year = got9
+                    tpos = tpos + 3
+                if spec == 102:
+                    run: int = self.digit_run(text, tpos)
+                    if run > 0:
+                        micro = self.scale_micro(self.read_int(text, tpos, run), run)
+                    tpos = tpos + run
+                if spec == 112:
+                    marker: int = __char_at(text, tpos)
+                    if marker == 80:
+                        if hour < 12:
+                            hour = hour + 12
+                    if marker == 112:
+                        if hour < 12:
+                            hour = hour + 12
+                    tpos = tpos + 2
+            else:
+                tpos = tpos + 1
+                i = i + 1
+        if day_of_year > 0:
+            month = 1
+            day = day_of_year
+            while day > self.days_in_month(year, month):
+                day = day - self.days_in_month(year, month)
+                month = month + 1
+        d: datetime__Date = datetime__Date(year, month, day)
+        t: datetime__Time = datetime__Time(hour, minute, second, micro)
+        return datetime__DateTime(d, t)
+
+    # Range check for the result of parse_datetime.
+    def is_valid(ref self, ref dt: datetime__DateTime) -> bool:
+        if dt.date.month < 1:
+            return false
+        if dt.date.month > 12:
+            return false
+        if dt.date.day < 1:
+            return false
+        if dt.date.day > self.days_in_month(dt.date.year, dt.date.month):
+            return false
+        if dt.time.hour < 0:
+            return false
+        if dt.time.hour > 23:
+            return false
+        if dt.time.minute < 0:
+            return false
+        if dt.time.minute > 59:
+            return false
+        if dt.time.second < 0:
+            return false
+        if dt.time.second > 60:
+            return false
+        if dt.time.micro < 0:
+            return false
+        if dt.time.micro > 999999:
+            return false
+        return true
+
+    def add_days(ref self, ref dt: datetime__DateTime, days: int) -> datetime__DateTime:
+        secs: int64 = self.to_epoch(dt)
+        extra: int64 = int64(days) * int64(86400)
+        return self.from_epoch(secs + extra)
+
+    def diff_seconds(ref self, ref a: datetime__DateTime, ref b: datetime__DateTime) -> int64:
+        return self.to_epoch(a) - self.to_epoch(b)
+
+def from_epoch(secs: int64) -> datetime__DateTime:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.from_epoch(secs)
+
+def to_epoch(ref dt: datetime__DateTime) -> int64:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.to_epoch(dt)
+
+# Sub-second variants: `to_epoch` deliberately drops `micro`, these keep it.
+def from_epoch_micros(us: int64) -> datetime__DateTime:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.from_epoch_micros(us)
+
+def to_epoch_micros(ref dt: datetime__DateTime) -> int64:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.to_epoch_micros(dt)
+
+def from_epoch_millis(ms: int64) -> datetime__DateTime:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.from_epoch_millis(ms)
+
+def to_epoch_millis(ref dt: datetime__DateTime) -> int64:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.to_epoch_millis(dt)
+
+# strftime subset: %Y %y %m %d %H %I %M %S %f %j %a %A %b %B %p %s %%.
+# Unknown directives are emitted verbatim rather than dropped.
+def format(ref dt: datetime__DateTime, ref fmt: str) -> str:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.format_datetime(dt, fmt)
+
+def parse(ref text: str, ref fmt: str) -> datetime__DateTime:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.parse_datetime(text, fmt)
+
+def is_valid(ref dt: datetime__DateTime) -> bool:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.is_valid(dt)
+
+def weekday(ref dt: datetime__DateTime) -> int:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.weekday(dt)
+
+def day_of_year(ref dt: datetime__DateTime) -> int:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.day_of_year(dt)
+
+def is_leap(year: int) -> int:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.is_leap(year)
+
+def days_in_month(year: int, month: int) -> int:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.days_in_month(year, month)
+
+def add_days(ref dt: datetime__DateTime, days: int) -> datetime__DateTime:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.add_days(dt, days)
+
+def diff_seconds(ref a: datetime__DateTime, ref b: datetime__DateTime) -> int64:
+    h: datetime__DatetimeHelper = datetime__DatetimeHelper()
+    return h.diff_seconds(a, b)

@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+
+jobs:
+  test:
+    name: pytest (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # gcc is a hard dependency of AOT builds and of the native runtime JIT
+      # features (threads, HTTP, hash). Tests that need it skip when it is
+      # absent, so make sure it is present rather than silently skipping.
+      - name: Install gcc (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc
+
+      - name: Install gcc (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "C:/ProgramData/mingw64/mingw64/bin" >> "$GITHUB_PATH"
+          echo "C:/mingw64/bin" >> "$GITHUB_PATH"
+
+      - name: Report toolchain
+        shell: bash
+        run: |
+          python --version
+          gcc --version || echo "gcc not on PATH; gcc-dependent tests will skip"
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install "pytest>=8.0"
+
+      - name: Run test suite
+        run: python -m pytest -q
+
+  vscode-extension:
+    name: VS Code extension compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install dependencies
+        working-directory: editors/vscode
+        run: npm ci
+
+      - name: Compile TypeScript
+        working-directory: editors/vscode
+        run: npm run compile
+
+      # `vsce package` validates the manifest (license, engines, publisher) and
+      # is the cheapest way to catch metadata regressions before a release.
+      - name: Package extension
+        working-directory: editors/vscode
+        run: npx @vscode/vsce package --out "${{ runner.temp }}/magic.vsix"
+
+  wheel:
+    name: wheel install smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --outdir dist
+
+      # The smoke test must run from outside the checkout, otherwise `import
+      # magic` picks up ./magic and proves nothing about the distribution.
+      - name: Install wheel into a clean environment and smoke-test it
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke_dir="${RUNNER_TEMP}/wheel-smoke"
+          mkdir -p "$smoke_dir"
+          python -m venv "$smoke_dir/venv"
+          if [ -x "$smoke_dir/venv/bin/python" ]; then
+            venv_py="$smoke_dir/venv/bin/python"
+            venv_bin="$smoke_dir/venv/bin"
+          else
+            venv_py="$smoke_dir/venv/Scripts/python"
+            venv_bin="$smoke_dir/venv/Scripts"
+          fi
+          "$venv_py" -m pip install --upgrade pip
+          "$venv_py" -m pip install dist/*.whl
+          smoke_script="$(pwd)/.github/scripts/wheel_smoke.py"
+          cd "$smoke_dir"
+          "$venv_py" "$smoke_script"
+          "$venv_bin/magic" --version
+          # `mago` with no arguments prints usage and exits 1 by design.
+          mago_usage="$("$venv_bin/mago" 2>&1 || true)"
+          echo "$mago_usage" | grep -q "usage: mago"
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist/*

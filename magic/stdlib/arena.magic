@@ -1,0 +1,79 @@
+# A view is a region id, address and length, not an owning str/list. Its
+# contents are stored in the native arena. The wrappers never free the data.
+class ArenaStr:
+    region: !Send int64
+    address: int64
+    length: int
+
+    def __init__(self, region: int64, address: int64, length: int) -> None:
+        self.region = region
+        self.address = address
+        self.length = length
+
+    def len(ref self) -> int:
+        if __arena_live(self.region) == 0:
+            raise ValueError("arena has been freed")
+        return self.length
+
+    def to_str(ref self) -> str:
+        n: int = self.len()
+        return __arena_str_copy(self.region, self.address, n)
+
+class ArenaList:
+    region: !Send int64
+    address: int64
+    length: int
+
+    def __init__(self, region: int64, address: int64, length: int) -> None:
+        self.region = region
+        self.address = address
+        self.length = length
+
+    def len(ref self) -> int:
+        if __arena_live(self.region) == 0:
+            raise ValueError("arena has been freed")
+        return self.length
+
+    def at(ref self, index: int) -> int:
+        n: int = self.len()
+        if index < 0 or index >= n:
+            raise ValueError("arena list index out of bounds")
+        return __arena_list_get(self.region, self.address, index)
+
+    def to_list(ref self) -> list[int]:
+        values: list[int] = []
+        n: int = self.len()
+        i: int = 0
+        while i < n:
+            append(values, __arena_list_get(self.region, self.address, i))
+            i = i + 1
+        return values
+
+class Arena:
+    handle: !Send int64
+
+    def __init__(self) -> None:
+        self.handle = __arena_new()
+        if self.handle == int64(0):
+            raise Exception("could not create arena")
+
+    def alloc_str(ref self, ref value: str) -> ArenaStr:
+        address: int64 = __arena_alloc_str(self.handle, value)
+        if address == int64(0):
+            raise Exception("arena string allocation failed")
+        return ArenaStr(self.handle, address, len(value))
+
+    def alloc_list(ref self, ref values: list[int]) -> ArenaList:
+        address: int64 = __arena_alloc_list(self.handle, values)
+        if address == int64(0):
+            raise Exception("arena list allocation failed")
+        return ArenaList(self.handle, address, len(values))
+
+    def alloc_int(ref self, value: int) -> ArenaList:
+        values: list[int] = [value]
+        return self.alloc_list(values)
+
+    def free(self) -> None:
+        if __arena_free(self.handle) == 0:
+            raise ValueError("arena has already been freed")
+        self.handle = int64(0)

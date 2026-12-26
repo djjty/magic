@@ -1,0 +1,4 @@
+import math
+
+def main():
+    return math.mul(6, 7)

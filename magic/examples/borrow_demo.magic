@@ -1,0 +1,12 @@
+def print_len(ref s: str) -> int:
+    return __strlen(s)
+
+def push_one(mut xs: list) -> None:
+    append(xs, 1)
+
+def main() -> int:
+    msg: str = "hi"
+    n: int = print_len(msg)
+    xs: list = [10]
+    push_one(xs)
+    return n + xs[0] + len(xs)

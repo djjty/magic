@@ -1,0 +1,80 @@
+# Single-thread async runtime: pollable tasks, EventLoop driver, sleep, executor.
+
+class PollHandle:
+    def poll(self) -> int:
+        return 0
+
+    def get(self) -> int:
+        return 0
+
+
+class SleepTask:
+    deadline: int64
+    done: bool
+
+    def __init__(self) -> None:
+        self.deadline = int64(0)
+        self.done = false
+
+    def poll(self) -> int:
+        if self.done:
+            return 1
+        now: int64 = __monotonic_ms()
+        if now >= self.deadline:
+            self.done = true
+            return 1
+        return 0
+
+    def get(self) -> int:
+        return 0
+
+
+class ExecutorTask:
+    handle: int64
+    result: int
+    done: bool
+
+    def __init__(self) -> None:
+        self.handle = int64(0)
+        self.result = 0
+        self.done = false
+
+    def poll(self) -> int:
+        if self.done:
+            return 1
+        if __executor_poll(self.handle) == 1:
+            self.result = __executor_result(self.handle)
+            self.done = true
+            return 1
+        return 0
+
+    def get(self) -> int:
+        return self.result
+
+
+class EventLoop:
+    def __init__(self) -> None:
+        pass
+
+    def drive(self, task: asyncio__PollHandle) -> int:
+        while task.poll() == 0:
+            _: int = __poll_wait_ms(1)
+        return task.get()
+
+
+def sleep_ms_async(ms: int) -> asyncio__SleepTask:
+    t: asyncio__SleepTask = asyncio__SleepTask()
+    t.deadline = __monotonic_ms() + int64(ms)
+    t.done = false
+    return t
+
+
+def run_in_executor(f: fn(int) -> int, x: int) -> asyncio__ExecutorTask:
+    t: asyncio__ExecutorTask = asyncio__ExecutorTask()
+    t.handle = __executor_submit(f, int64(x))
+    return t
+
+
+def run(task: asyncio__PollHandle) -> int:
+    loop: asyncio__EventLoop = asyncio__EventLoop()
+    return loop.drive(task)

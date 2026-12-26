@@ -1,0 +1,285 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Magic",
+  "scopeName": "source.magic",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#language-special" },
+    { "include": "#calls" },
+    { "include": "#literals" },
+    { "include": "#operators" },
+    { "include": "#identifiers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.magic",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.magic",
+          "begin": "(?:[rRfF]{1,2})?\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [{ "include": "#string-inner" }]
+        },
+        {
+          "name": "string.quoted.triple.magic",
+          "begin": "(?:[rRfF]{1,2})?'''",
+          "end": "'''",
+          "patterns": [{ "include": "#string-inner" }]
+        },
+        {
+          "name": "string.quoted.double.raw.magic",
+          "begin": "[rR]\"",
+          "end": "\""
+        },
+        {
+          "name": "string.quoted.single.raw.magic",
+          "begin": "[rR]'",
+          "end": "'"
+        },
+        {
+          "name": "string.interpolated.magic",
+          "begin": "[fF]\"",
+          "end": "\"",
+          "patterns": [{ "include": "#string-inner" }]
+        },
+        {
+          "name": "string.interpolated.magic",
+          "begin": "[fF]'",
+          "end": "'",
+          "patterns": [{ "include": "#string-inner" }]
+        },
+        {
+          "name": "string.quoted.double.magic",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.magic",
+              "match": "\\\\[nt\\\\\"']"
+            }
+          ]
+        }
+      ]
+    },
+    "string-inner": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.magic",
+          "match": "\\\\[nt\\\\\"']"
+        },
+        {
+          "name": "constant.character.escape.magic",
+          "match": "\\{\\{|\\}\\}"
+        },
+        {
+          "name": "meta.embedded.expression.magic",
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [{ "include": "$self" }]
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.magic",
+          "match": "\\b(if|elif|else|while|for|in|try|except|finally|raise|return|pass|match|case|break|continue)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.magic",
+          "match": "\\b(and|or|not)\\b"
+        },
+        {
+          "name": "keyword.control.flow.magic",
+          "match": "\\b(async|await|spawn|par|parallel)\\b"
+        },
+        {
+          "name": "keyword.declaration.magic",
+          "match": "\\b(def|class|import|from|as|type|fn|super|let|const|static|private|enum|trait|impl|extern|macro|unsafe)\\b"
+        },
+        {
+          "name": "keyword.other.magic",
+          "match": "\\b(ref|mut|print|range|dyn)\\b"
+        },
+        {
+          "name": "storage.modifier.not-send.magic",
+          "match": "!Send\\b"
+        },
+        {
+          "name": "constant.language.magic",
+          "match": "\\b(true|false)\\b"
+        }
+      ]
+    },
+    "language-special": {
+      "patterns": [
+        {
+          "name": "variable.language.self.magic",
+          "match": "\\bself\\b"
+        },
+        {
+          "name": "constant.language.adt.magic",
+          "match": "\\b(Some|None|Ok|Err)\\b"
+        },
+        {
+          "name": "support.function.builtin.magic",
+          "match": "\\b__\\w+\\b"
+        },
+        {
+          "name": "entity.name.function.macro.magic",
+          "match": "\\b[a-zA-Z_]\\w*!(?=\\()"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "name": "entity.name.function.call.magic",
+          "match": "\\b[a-zA-Z_]\\w*(?=\\()"
+        }
+      ]
+    },
+    "literals": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.magic",
+          "match": "\\b0[xX][0-9a-fA-F][0-9a-fA-F_]*\\b"
+        },
+        {
+          "name": "constant.numeric.binary.magic",
+          "match": "\\b0[bB][01][01_]*\\b"
+        },
+        {
+          "name": "constant.numeric.octal.magic",
+          "match": "\\b0[oO][0-7][0-7_]*\\b"
+        },
+        {
+          "name": "constant.numeric.magic",
+          "match": "\\b\\d[\\d_]*(?:\\.\\d[\\d_]*(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)?\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.magic",
+          "match": "\\b(int8|int16|int32|int64|uint8|uint16|uint32|uint64|int|float32|float64|float|bool|str|void|list|Rc|Arc|weak|fn|Channel|Mutex|JoinHandle|HashMap|HashSet|Option|Result|Set|Task|None|dyn)\\b"
+        },
+        {
+          "name": "meta.return.type.magic",
+          "match": "(?<=-\\>\\s*)(?:int8|int16|int32|int64|uint8|uint16|uint32|uint64|int|float32|float64|float|bool|str|void|list|Rc|Arc|weak|fn|Channel|Mutex|JoinHandle|HashMap|HashSet|Option|Result|Set|Task|None|dyn|[A-Z]\\w*)(?:\\[[^\\]]*\\])?"
+        },
+        {
+          "name": "meta.annotation.type.magic",
+          "match": "(?<=:\\s*)(?:int8|int16|int32|int64|uint8|uint16|uint32|uint64|int|float32|float64|float|bool|str|void|list|Rc|Arc|weak|fn|Channel|Mutex|JoinHandle|HashMap|HashSet|Option|Result|Set|Task|None|dyn|[A-Z]\\w*)(?:\\[[^\\]]*\\])?"
+        },
+        {
+          "name": "entity.name.type.parameter.magic",
+          "match": "(?<=\\[)\\w+(?=[\\]:,])"
+        },
+        {
+          "name": "entity.name.type.bound.magic",
+          "match": "(?<=\\[\\w+:\\s*)\\w+|(?<=\\+\\s*)\\w+"
+        },
+        {
+          "name": "entity.name.type.assoc.magic",
+          "match": "(?<=^\\s*type\\s+)\\w+(?=\\s*[:=])"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.fat-arrow.magic",
+          "match": "=>"
+        },
+        {
+          "name": "keyword.operator.arrow.magic",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.question.magic",
+          "match": "\\?"
+        },
+        {
+          "name": "keyword.operator.assignment.augmented.magic",
+          "match": "\\*\\*=|//=|<<=|>>=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^="
+        },
+        {
+          "name": "keyword.operator.comparison.magic",
+          "match": "==|!=|<=|>="
+        },
+        {
+          "name": "keyword.operator.assignment.magic",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.arithmetic.magic",
+          "match": "\\*\\*|//|[+\\-*/%]"
+        },
+        {
+          "name": "keyword.operator.bitwise.magic",
+          "match": "<<|>>|[&|^~]"
+        },
+        {
+          "name": "keyword.operator.relational.magic",
+          "match": "<|>"
+        },
+        {
+          "name": "punctuation.separator.colon.magic",
+          "match": ":"
+        },
+        {
+          "name": "punctuation.separator.comma.magic",
+          "match": ","
+        },
+        {
+          "name": "punctuation.accessor.magic",
+          "match": "\\."
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "entity.name.function.magic",
+          "match": "(?<=(?:unsafe\\s+)?(?:async\\s+)?(?:def|fn)\\s+)\\w+"
+        },
+        {
+          "name": "entity.name.function.magic",
+          "match": "(?<=extern\\s+fn\\s+)\\w+"
+        },
+        {
+          "name": "entity.name.type.class.magic",
+          "match": "(?<=class\\s+)\\w+"
+        },
+        {
+          "name": "entity.name.type.enum.magic",
+          "match": "(?<=enum\\s+)\\w+"
+        },
+        {
+          "name": "entity.name.type.trait.magic",
+          "match": "(?<=trait\\s+)\\w+"
+        },
+        {
+          "name": "entity.name.type.impl.magic",
+          "match": "(?<=impl(?:\\[[^\\]]+\\])?\\s+)\\w+(?=\\s+for\\b)"
+        },
+        {
+          "name": "variable.other.magic",
+          "match": "[a-zA-Z_]\\w*"
+        }
+      ]
+    }
+  }
+}

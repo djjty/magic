@@ -1,0 +1,16 @@
+import math
+import str
+import list
+import convert
+import random
+
+def main():
+    _: int = random.seed(42)
+    g: int = math.gcd(12, 8)
+    rep: str = str.repeat("ab", 2)
+    rep_len: int = str.len(rep)
+    xs: list[int] = [1, 2, 3, 4]
+    total: int = list.sum(xs)
+    n: int = convert.str_to_int("7")
+    r: int = random.randint(1, 100)
+    return g + rep_len + total + n + r
