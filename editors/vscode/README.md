@@ -32,10 +32,10 @@ Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?it
 
 ### Offline VSIX
 
-Download `magic-0.5.0.vsix` from [GitHub Releases](https://github.com/djjty/magic/releases/latest), then use **Extensions → … → Install from VSIX…**, or:
+Download `magic-lang-0.5.0.vsix` from [GitHub Releases](https://github.com/djjty/magic/releases/latest), then use **Extensions → … → Install from VSIX…**, or:
 
 ```powershell
-code --install-extension magic-0.5.0.vsix
+code --install-extension magic-lang-0.5.0.vsix
 ```
 
 Open any `.magic` file — the language server starts automatically once a Magic runtime is configured.
