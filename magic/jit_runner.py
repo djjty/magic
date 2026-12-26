@@ -307,14 +307,25 @@ def _run_jit_subprocess_isolated(
             [sys.executable, "-m", "magic.jit_worker", str(payload_path)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=120,
             check=False,
         )
     finally:
         payload_path.unlink(missing_ok=True)
 
+    # Program output is written by the JIT-compiled code in the worker process.
+    # It is captured to keep JIT diagnostics separate, so forward it explicitly.
+    if completed.stdout:
+        sys.stdout.write(completed.stdout)
+        sys.stdout.flush()
+
     stderr = completed.stderr.strip()
     if result_path.is_file():
+        if completed.stderr:
+            sys.stderr.write(completed.stderr)
+            sys.stderr.flush()
         try:
             result_text = result_path.read_text(encoding="utf-8").strip()
             return int(result_text)

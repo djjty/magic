@@ -89,3 +89,16 @@ dev = [
     "hatchling",
     "pytest>=8.0",
 ]
+
+[tool.pixi.workspace]
+channels = ['conda-forge']
+platforms = ['win-64', "linux-64", "osx-64"]
+
+[tool.pixi.pypi-dependencies]
+magic-lang = { path = ".", editable = true }
+
+[tool.pixi.environments]
+default = { solve-group = "default" }
+dev = { features = ['dev'], solve-group = "default" }
+
+[tool.pixi.tasks]

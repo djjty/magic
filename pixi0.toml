@@ -2,7 +2,7 @@
 authors = ["Danny <djjtykthy@126.com>"]
 channels = ["conda-forge"]
 name = "magic"
-platforms = ["win-64", "Linux-64"]
+platforms = ["win-64", "linux-64"]
 version = "0.2.0"
 
 [tasks]

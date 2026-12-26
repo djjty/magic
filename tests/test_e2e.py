@@ -56,6 +56,30 @@ def test_print_does_not_crash():
     assert run_jit(ir_text, "main") == 0
 
 
+@pytest.mark.skipif(
+    shutil.which("gcc") is None and shutil.which("cc") is None,
+    reason="gcc/cc required for the JIT string-print runtime",
+)
+def test_jit_forwards_program_stdout(tmp_path):
+    source = tmp_path / "hello.magic"
+    source.write_text(
+        'def main():\n'
+        '    print("Hello, magic")\n'
+        '    return 0\n',
+        encoding="utf-8",
+    )
+    completed = subprocess.run(
+        [sys.executable, "-m", "magic", str(source)],
+        cwd=HELLO_MAGIC.parents[1],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert completed.stdout.splitlines() == ["Hello, magic", "0"]
+
+
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc required for the arena runtime")
 def test_release_smoke_init_and_jit(tmp_path):
     """Run the quick part of scripts/e2e.ps1 without PowerShell or native builds."""
