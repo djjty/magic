@@ -1,6 +1,6 @@
 {
-  "name": "magic-lang",
-  "displayName": "Magic Language",
+  "name": "magic-language",
+  "displayName": "Magic Lang",
   "description": "Syntax highlighting, LSP, and DAP debugging for the Magic programming language",
   "version": "0.5.0",
   "publisher": "magic-lang",
@@ -29,7 +29,7 @@
   ],
   "keywords": [
     "magic",
-    "magic-lang",
+    "magic-language",
     "compiler",
     "llvm",
     "ownership"
