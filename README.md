@@ -153,10 +153,10 @@ Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?it
 
 ### Install from a VSIX (offline)
 
-Download [`magic-lang-0.5.0.vsix`](https://github.com/djjty/magic/releases/latest/download/magic-lang-0.5.0.vsix) from [GitHub Releases](https://github.com/djjty/magic/releases/latest), then in VS Code open **Extensions → … → Install from VSIX…** and select the file; or run:
+Download [`magic-language-0.5.0.vsix`](https://github.com/djjty/magic/releases/latest/download/magic-language-0.5.0.vsix) from [GitHub Releases](https://github.com/djjty/magic/releases/latest), then in VS Code open **Extensions → … → Install from VSIX…** and select the file; or run:
 
 ```powershell
-code --install-extension magic-lang-0.5.0.vsix
+code --install-extension magic-language-0.5.0.vsix
 ```
 
 **Prerequisites**: install the Magic toolchain first using the instructions above (the Windows binary installer includes `magic-lsp` and `magic-dap`); building native executables requires `gcc`; debugging requires `gdb` (not bundled with the Windows installer). Open a `.magic` file and the language server starts automatically; if it does not connect, follow the [extension guide](editors/vscode/README.md) to point it at a Magic runtime. You can also run **Magic: Run File** / **Magic: Build File** from the Command Palette, or press **F5** to debug.

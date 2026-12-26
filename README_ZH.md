@@ -153,10 +153,10 @@ code --install-extension magic-lang.magic-language
 
 ### 从 VSIX 离线安装
 
-从 [GitHub Releases](https://github.com/djjty/magic/releases/latest) 下载 [`magic-lang-0.5.0.vsix`](https://github.com/djjty/magic/releases/latest/download/magic-lang-0.5.0.vsix)，在 VS Code 中打开 **扩展 → … → 从 VSIX 安装…** 并选择该文件；或执行：
+从 [GitHub Releases](https://github.com/djjty/magic/releases/latest) 下载 [`magic-language-0.5.0.vsix`](https://github.com/djjty/magic/releases/latest/download/magic-language-0.5.0.vsix)，在 VS Code 中打开 **扩展 → … → 从 VSIX 安装…** 并选择该文件；或执行：
 
 ```powershell
-code --install-extension magic-lang-0.5.0.vsix
+code --install-extension magic-language-0.5.0.vsix
 ```
 
 **使用前提**：先按上面的方式安装 Magic 工具链（Windows 二进制安装包已内置 `magic-lsp` / `magic-dap`）；构建原生可执行文件需要 `gcc`；调试需要 `gdb`（Windows 安装包未内置，需另行安装）。打开 `.magic` 文件后语言服务会自动启动；若未自动连接，请按[扩展说明](editors/vscode/README.md)配置 Magic 运行时路径。也可以从命令面板执行 **Magic: Run File** / **Magic: Build File**，或按 **F5** 调试。
