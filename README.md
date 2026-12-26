@@ -143,13 +143,13 @@ The official **Magic Language** extension provides syntax highlighting, snippets
 
 ### Install from the VS Code Marketplace (recommended)
 
-Search for **Magic Language** in the VS Code **Extensions** view, or install extension ID `magic-lang.magic-lang`:
+Search for **Magic Language** in the VS Code **Extensions** view, or install extension ID `magic-lang.magic-language`:
 
 ```powershell
-code --install-extension magic-lang.magic-lang
+code --install-extension magic-lang.magic-language
 ```
 
-Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-lang)
+Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-language)
 
 ### Install from a VSIX (offline)
 

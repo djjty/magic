@@ -143,13 +143,13 @@ cd examples\a4d
 
 ### 从 VS Code 插件市场安装（推荐）
 
-在 VS Code 的 **扩展** 视图搜索 **Magic Language** 并安装；也可以使用扩展 ID `magic-lang.magic-lang`：
+在 VS Code 的 **扩展** 视图搜索 **Magic Language** 并安装；也可以使用扩展 ID `magic-lang.magic-language`：
 
 ```powershell
-code --install-extension magic-lang.magic-lang
+code --install-extension magic-lang.magic-language
 ```
 
-插件市场页面：[Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-lang)
+插件市场页面：[Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-language)
 
 ### 从 VSIX 离线安装
 

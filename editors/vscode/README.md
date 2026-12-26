@@ -22,13 +22,13 @@ Licensed under the MIT License (see the bundled `LICENSE` file), matching the re
 
 ### VS Code Marketplace (recommended)
 
-Search for **Magic Language** in the Extensions view, or install extension ID `magic-lang.magic-language`:
+Search for **Magic Language** in the Extensions view, or install extension ID `magic-lang.magic-languageuage`:
 
 ```powershell
-code --install-extension magic-lang.magic-language
+code --install-extension magic-lang.magic-languageuage
 ```
 
-Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-language)
+Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-languageuage)
 
 ### Offline VSIX
 
@@ -97,6 +97,6 @@ The debugger builds unoptimized native code. Imported-module and macro-expanded 
 - **LSP**: `python -m magic.lsp` via `vscode-languageclient`
 - **DAP**: `python -m magic.dap` via `DebugAdapterExecutable`
 
-The extension is published on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-language), and version-matched `.vsix` artifacts are attached to [GitHub Releases](https://github.com/djjty/magic/releases/latest).
+The extension is published on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic-languageuage), and version-matched `.vsix` artifacts are attached to [GitHub Releases](https://github.com/djjty/magic/releases/latest).
 
 For a release, bump `version` in `package.json`, update this README, run `npm ci`, `npm run compile` and `npm run package`, then publish the resulting `magic-<version>.vsix`. After publishing, install from the Marketplace in a clean VS Code profile and run the Manual E2E Checklist above.
