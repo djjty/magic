@@ -1,5 +1,5 @@
 {
-  "name": "magic",
+  "name": "magic-lang",
   "displayName": "Magic Language",
   "description": "Syntax highlighting, LSP, and DAP debugging for the Magic programming language",
   "version": "0.5.0",
