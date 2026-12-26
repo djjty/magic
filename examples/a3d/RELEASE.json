@@ -1,0 +1,108 @@
+{
+  "name": "a3d",
+  "version": "1.0.0",
+  "release_date": "2026-12-26",
+  "platform": "windows-x64",
+  "executable": {
+    "role": "single-file console executable",
+    "path": "a3d.exe",
+    "bytes": 9406902,
+    "sha256": "550ccda62bd5fb10a20bd98cf3b14d54fca170be74c22546a7f4ef40becd4bbb"
+  },
+  "artifacts": [
+    {
+      "role": "panda GLB model",
+      "path": "models/panda.glb",
+      "bytes": 1474548,
+      "sha256": "c7a2503fab38a6471890db1579e380d61c8264d76dd60a9ae4c299f75ad81516"
+    },
+    {
+      "role": "panda preview PNG",
+      "path": "models/panda.preview.png",
+      "bytes": 132365,
+      "sha256": "99e96857504e5478f6c479cf6aa439b5565130a1f6144a87d13d2d0938a09b33"
+    },
+    {
+      "role": "panda scene recipe",
+      "path": "models/panda.recipe.json",
+      "bytes": 28181,
+      "sha256": "7845d69937fd0ef442f0b87232f88f2e87d1df7b72e3310ad47b8f0b8365c01f"
+    },
+    {
+      "role": "panda build report",
+      "path": "models/panda.report.json",
+      "bytes": 1005,
+      "sha256": "b5e3559036de940e8e4f014b6f5dd8a090649eb81fc261a4239d96f2abb29134"
+    },
+    {
+      "role": "JSON Schema",
+      "path": "schema/a3d-scene.schema.json",
+      "bytes": 17191,
+      "sha256": "3b6d29658f4186e3d3fbb507ebef4c5848e93d720e6ceee02e75b11dc75f9764"
+    }
+  ],
+  "panda": {
+    "node_count": 54,
+    "mesh_count": 52,
+    "vertex_count": 41533,
+    "triangle_count": 73512,
+    "material_count": 15,
+    "bounds_min": [
+      -0.849805,
+      0.007246,
+      -0.53
+    ],
+    "bounds_max": [
+      0.86998,
+      2.21,
+      0.706331
+    ],
+    "size": [
+      1.719784,
+      2.202754,
+      1.236331
+    ],
+    "center": [
+      0.010087,
+      1.108623,
+      0.088165
+    ]
+  },
+  "formats": [
+    "glb",
+    "gltf",
+    "ply",
+    "obj"
+  ],
+  "verification": {
+    "tests": "29 passed",
+    "khronos_gltf_validator": {
+      "panda.glb": {
+        "errors": 0,
+        "warnings": 0,
+        "infos": 0,
+        "hints": 0
+      },
+      "panda.gltf": {
+        "errors": 0,
+        "warnings": 0,
+        "infos": 0,
+        "hints": 0
+      },
+      "orange.glb": {
+        "errors": 0,
+        "warnings": 0,
+        "infos": 0,
+        "hints": 0
+      },
+      "orange.gltf": {
+        "errors": 0,
+        "warnings": 0,
+        "infos": 0,
+        "hints": 0
+      }
+    },
+    "trimesh_roundtrip": "panda.glb / panda.gltf / panda.ply / panda.obj all loaded; 73,512 triangles and matching bounds",
+    "standalone_exe_smoke": "a3d.exe copied alone to %TEMP%; --version, validate, build and render succeeded"
+  }
+}

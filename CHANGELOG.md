@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to the Magic language compiler and toolchain are documented in this file.
 
@@ -135,6 +135,6 @@ Language **0.4.0** packages the **Gen 1 core** plus early **Gen 2/Gen 3** scaffo
 
 - Prior baseline (**0.2.0**): ownership, numerics, threads, async MVP, ~30 stdlib modules, local mago, LSP/DAP — still the foundation under this release.
 
-[Unreleased]: https://github.com/magic-lang/magic/compare/v1.0-rc.1...HEAD
-[1.0-rc.1]: https://github.com/magic-lang/magic/compare/v0.4.0...v1.0-rc.1
-[0.4.0]: https://github.com/magic-lang/magic/releases/tag/v0.4.0
+[Unreleased]: https://github.com/djjty/magic/compare/v1.0-rc.1...HEAD
+[1.0-rc.1]: https://github.com/djjty/magic/compare/v0.4.0...v1.0-rc.1
+[0.4.0]: https://github.com/djjty/magic/releases/tag/v0.4.0

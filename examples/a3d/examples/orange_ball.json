@@ -1,0 +1,26 @@
+{
+  "schema": "a3d.scene.v1",
+  "name": "Orange ball on a tile",
+  "description": "Smallest complete example: a matte orange sphere resting on a shallow tile.",
+  "materials": {
+    "orange": {"color": "#f28b30", "roughness": 0.55},
+    "tile": {"color": "#d9d2c6", "roughness": 0.8}
+  },
+  "root": {
+    "name": "orange_ball_scene",
+    "children": [
+      {
+        "name": "tile",
+        "mesh": {"type": "box", "size": [2.2, 0.12, 2.2]},
+        "material": "tile",
+        "transform": {"translate": [0, -0.06, 0]}
+      },
+      {
+        "name": "ball",
+        "mesh": {"type": "sphere", "radius": 0.55, "segments": 48, "rings": 24},
+        "material": "orange",
+        "transform": {"translate": [0, 0.55, 0]}
+      }
+    ]
+  }
+}

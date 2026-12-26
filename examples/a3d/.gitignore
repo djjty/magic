@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.pixi/
+tests/_tmp/
+build/
+dist/
+*.spec
+._a3d_cache/

@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "generator": "a3d 1.0.0",
+  "scene": "Panda with Bamboo",
+  "format": "glb",
+  "output": {
+    "path": "D:\\Adoing\\magic\\examples\\a3d\\models\\panda.glb",
+    "bytes": 1474548,
+    "sha256": "c7a2503fab38a6471890db1579e380d61c8264d76dd60a9ae4c299f75ad81516"
+  },
+  "sidecars": [],
+  "preview": {
+    "path": "D:\\Adoing\\magic\\examples\\a3d\\models\\panda.preview.png",
+    "bytes": 132365,
+    "sha256": "99e96857504e5478f6c479cf6aa439b5565130a1f6144a87d13d2d0938a09b33",
+    "width": 900,
+    "height": 900
+  },
+  "stats": {
+    "node_count": 54,
+    "mesh_count": 52,
+    "vertex_count": 41533,
+    "triangle_count": 73512,
+    "material_count": 15,
+    "bounds_min": [
+      -0.849805,
+      0.007246,
+      -0.53
+    ],
+    "bounds_max": [
+      0.86998,
+      2.21,
+      0.706331
+    ],
+    "size": [
+      1.719784,
+      2.202754,
+      1.236331
+    ],
+    "center": [
+      0.010087,
+      1.108623,
+      0.088165
+    ]
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "name": "a4d",
+  "version": "1.0.0",
+  "release_date": "2026-12-26",
+  "platform": "windows-x64",
+  "implementation": {
+    "language": "Magic",
+    "source": "src/a4d.magic",
+    "compiler": "Magic 0.5.0",
+    "build_command": "magic build src/a4d.magic -o a4d.exe --static -O2",
+    "runtime_dependencies": "none beyond Windows system DLLs"
+  },
+  "executable": {
+    "role": "single-file native console executable",
+    "path": "a4d.exe",
+    "bytes": 239176,
+    "sha256": "6fc746de5b8ca14299d2bc10eca6e3f170a17a0909781987f13b2449adf61282"
+  },
+  "artifacts": [
+    {
+      "role": "elephant GLB model",
+      "path": "models/elephant.glb",
+      "bytes": 1249776,
+      "sha256": "354b5a15278e06fae7688396094f1bab4a44b09ef57dce7d116a688347472fff"
+    },
+    {
+      "role": "elephant preview PNG",
+      "path": "models/elephant.preview.png",
+      "bytes": 123032,
+      "sha256": "1ac7003c612d3092f1bdccb8922381be6ea494319544ba8cd286d576665bff05"
+    },
+    {
+      "role": "elephant recipe",
+      "path": "models/elephant.a4d",
+      "bytes": 6986,
+      "sha256": "a15cc4760e13c0519f27ac0c6da92a4607666ed24008fecbded17d404d7e891f"
+    },
+    {
+      "role": "elephant build report",
+      "path": "models/elephant.report.json",
+      "bytes": 332,
+      "sha256": "aef7c6d6273f650a0e976e49f249bd474dd14c8d629446cae0b65136134a2ce8"
+    },
+    {
+      "role": "Magic source",
+      "path": "src/a4d.magic",
+      "bytes": 72851,
+      "sha256": "b72a5b75819c43e991e1cf89105427d4e52d517a8470631b62bb06a361d694ce"
+    }
+  ],
+  "formats": [
+    "glb",
+    "gltf",
+    "ply",
+    "obj"
+  ],
+  "notes": [
+    "glTF output is x.gltf plus a same-stem x.bin buffer sidecar.",
+    "OBJ output is x.obj plus a same-stem x.mtl material sidecar."
+  ],
+  "elephant": {
+    "objects": 39,
+    "vertices": 27494,
+    "triangles": 48408,
+    "materials": 11,
+    "bounds_min": [
+      -1.3121043262383514,
+      0,
+      -1.16908325235727
+    ],
+    "bounds_max": [
+      1.3121043262383514,
+      2.8519512734728454,
+      2.0218841044575964
+    ]
+  },
+  "verification": {
+    "gltf_validator": {
+      "elephant.glb": {
+        "errors": 0,
+        "warnings": 0,
+        "infos": 1,
+        "infos_detail": "UNUSED_OBJECT /materials/0 (built-in default material is always emitted)"
+      },
+      "elephant.gltf": {
+        "errors": 0,
+        "warnings": 0,
+        "infos": 1,
+        "infos_detail": "UNUSED_OBJECT /materials/0"
+      }
+    },
+    "trimesh_roundtrip": {
+      "glb": {
+        "geometries": 11,
+        "vertices": 27494,
+        "triangles": 48408
+      },
+      "gltf": {
+        "geometries": 11,
+        "vertices": 27494,
+        "triangles": 48408
+      },
+      "ply": {
+        "geometries": 1,
+        "vertices": 24346,
+        "triangles": 48408
+      },
+      "obj": {
+        "geometries": 11,
+        "vertices": 24346,
+        "triangles": 48408
+      }
+    },
+    "standalone_cli": "a4d.exe version/validate/build for GLB, glTF, PLY, OBJ tested; glTF and OBJ sidecars generated."
+  }
+}

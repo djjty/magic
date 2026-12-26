@@ -1,0 +1,1305 @@
+{
+  "schema": "a3d.scene.v1",
+  "name": "Panda with Bamboo",
+  "description": "A seated giant panda cub waving one paw and holding a leafy bamboo stalk in the other. Stylized soft-toy proportions, built entirely from a3d procedural primitives.",
+  "materials": {
+    "fur_white": {
+      "color": "#F2EFE7",
+      "roughness": 0.86
+    },
+    "belly": {
+      "color": "#FBF7EC",
+      "roughness": 0.9
+    },
+    "fur_black": {
+      "color": "#23252A",
+      "roughness": 0.78
+    },
+    "muzzle": {
+      "color": "#F6EFE2",
+      "roughness": 0.88
+    },
+    "eye_white": {
+      "color": "#FFFDF7",
+      "roughness": 0.16
+    },
+    "iris": {
+      "color": "#30231E",
+      "roughness": 0.1
+    },
+    "highlight": {
+      "color": "#FFFFFF",
+      "roughness": 0.12,
+      "emissive": "#555555"
+    },
+    "nose": {
+      "color": "#17181C",
+      "roughness": 0.2
+    },
+    "ear_inner": {
+      "color": "#65575E",
+      "roughness": 0.86
+    },
+    "blush": {
+      "color": "#EDC3B8",
+      "roughness": 0.95
+    },
+    "paw_pad": {
+      "color": "#63575A",
+      "roughness": 0.68
+    },
+    "bamboo_green": {
+      "color": "#6F9F4D",
+      "roughness": 0.56
+    },
+    "bamboo_dark": {
+      "color": "#4E773B",
+      "roughness": 0.6
+    },
+    "bamboo_leaf": {
+      "color": "#82B655",
+      "roughness": 0.62
+    },
+    "bamboo_leaf_light": {
+      "color": "#9BCB6C",
+      "roughness": 0.62
+    }
+  },
+  "metadata": {
+    "units": "meters",
+    "up_axis": "+Y",
+    "front_axis": "+Z",
+    "style": "stylized soft-toy panda, seated, waving",
+    "authoring": "scripts/make_panda.py",
+    "parts": [
+      "head: head, two ears with inner ears, eye patches, eyes, highlights, cheeks, muzzle, nose, mouth",
+      "body: body, belly, shoulder mantle, tail",
+      "waving arm with paw pads",
+      "bamboo-holding arm",
+      "two seated feet with sole pads and toe beans",
+      "bamboo: stem, four nodes and four leaves"
+    ]
+  },
+  "root": {
+    "name": "panda_root",
+    "children": [
+      {
+        "name": "body",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.585,
+            0.67,
+            0.495
+          ],
+          "segments": 64,
+          "rings": 32
+        },
+        "material": "fur_white",
+        "transform": {
+          "translate": [
+            0,
+            0.89,
+            0
+          ]
+        }
+      },
+      {
+        "name": "belly",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.42,
+            0.56,
+            0.225
+          ],
+          "segments": 56,
+          "rings": 28
+        },
+        "material": "belly",
+        "transform": {
+          "translate": [
+            0,
+            0.84,
+            0.35
+          ]
+        }
+      },
+      {
+        "name": "shoulder_mantle",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.605,
+            0.32,
+            0.485
+          ],
+          "segments": 56,
+          "rings": 28
+        },
+        "material": "fur_black",
+        "transform": {
+          "translate": [
+            0,
+            1.26,
+            -0.045
+          ]
+        }
+      },
+      {
+        "name": "tail",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.17,
+            0.15,
+            0.15
+          ],
+          "segments": 36,
+          "rings": 18
+        },
+        "material": "fur_white",
+        "transform": {
+          "translate": [
+            0.37,
+            0.43,
+            -0.33
+          ],
+          "rotate": [
+            0,
+            20,
+            15
+          ]
+        }
+      },
+      {
+        "name": "head_group",
+        "transform": {
+          "translate": [
+            0,
+            1.66,
+            0.02
+          ]
+        },
+        "children": [
+          {
+            "name": "head",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.59,
+                0.5,
+                0.47
+              ],
+              "segments": 72,
+              "rings": 36
+            },
+            "material": "fur_white"
+          },
+          {
+            "name": "ear_L",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.19,
+                0.19,
+                0.115
+              ],
+              "segments": 48,
+              "rings": 24
+            },
+            "material": "fur_black",
+            "transform": {
+              "translate": [
+                -0.435,
+                0.36,
+                -0.02
+              ],
+              "rotate": [
+                0,
+                0,
+                15
+              ]
+            }
+          },
+          {
+            "name": "ear_inner_L",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.095,
+                0.1,
+                0.04
+              ],
+              "segments": 40,
+              "rings": 20
+            },
+            "material": "ear_inner",
+            "transform": {
+              "translate": [
+                -0.435,
+                0.36,
+                0.075
+              ],
+              "rotate": [
+                0,
+                0,
+                15
+              ]
+            }
+          },
+          {
+            "name": "ear_R",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.19,
+                0.19,
+                0.115
+              ],
+              "segments": 48,
+              "rings": 24
+            },
+            "material": "fur_black",
+            "transform": {
+              "translate": [
+                0.435,
+                0.36,
+                -0.02
+              ],
+              "rotate": [
+                0,
+                0,
+                -15
+              ]
+            }
+          },
+          {
+            "name": "ear_inner_R",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.095,
+                0.1,
+                0.04
+              ],
+              "segments": 40,
+              "rings": 20
+            },
+            "material": "ear_inner",
+            "transform": {
+              "translate": [
+                0.435,
+                0.36,
+                0.075
+              ],
+              "rotate": [
+                0,
+                0,
+                -15
+              ]
+            }
+          },
+          {
+            "name": "eye_patch_L",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.145,
+                0.195,
+                0.065
+              ],
+              "segments": 48,
+              "rings": 24
+            },
+            "material": "fur_black",
+            "transform": {
+              "translate": [
+                -0.215,
+                0.06,
+                0.405
+              ],
+              "rotate": [
+                0,
+                0,
+                25
+              ]
+            }
+          },
+          {
+            "name": "eye_white_L",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.056,
+                0.069,
+                0.035
+              ],
+              "segments": 40,
+              "rings": 20
+            },
+            "material": "eye_white",
+            "transform": {
+              "translate": [
+                -0.2,
+                0.065,
+                0.447
+              ]
+            }
+          },
+          {
+            "name": "iris_L",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.033,
+                0.041,
+                0.024
+              ],
+              "segments": 36,
+              "rings": 18
+            },
+            "material": "iris",
+            "transform": {
+              "translate": [
+                -0.187,
+                0.067,
+                0.471
+              ]
+            }
+          },
+          {
+            "name": "eye_highlight_L",
+            "mesh": {
+              "type": "sphere",
+              "radius": 0.011,
+              "segments": 20,
+              "rings": 10
+            },
+            "material": "highlight",
+            "transform": {
+              "translate": [
+                -0.197,
+                0.08,
+                0.491
+              ]
+            }
+          },
+          {
+            "name": "cheek_L",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.1,
+                0.06,
+                0.032
+              ],
+              "segments": 32,
+              "rings": 16
+            },
+            "material": "blush",
+            "transform": {
+              "translate": [
+                -0.36,
+                -0.07,
+                0.345
+              ],
+              "rotate": [
+                0,
+                -20,
+                0
+              ]
+            }
+          },
+          {
+            "name": "eye_patch_R",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.145,
+                0.195,
+                0.065
+              ],
+              "segments": 48,
+              "rings": 24
+            },
+            "material": "fur_black",
+            "transform": {
+              "translate": [
+                0.215,
+                0.06,
+                0.405
+              ],
+              "rotate": [
+                0,
+                0,
+                -25
+              ]
+            }
+          },
+          {
+            "name": "eye_white_R",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.056,
+                0.069,
+                0.035
+              ],
+              "segments": 40,
+              "rings": 20
+            },
+            "material": "eye_white",
+            "transform": {
+              "translate": [
+                0.2,
+                0.065,
+                0.447
+              ]
+            }
+          },
+          {
+            "name": "iris_R",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.033,
+                0.041,
+                0.024
+              ],
+              "segments": 36,
+              "rings": 18
+            },
+            "material": "iris",
+            "transform": {
+              "translate": [
+                0.187,
+                0.067,
+                0.471
+              ]
+            }
+          },
+          {
+            "name": "eye_highlight_R",
+            "mesh": {
+              "type": "sphere",
+              "radius": 0.011,
+              "segments": 20,
+              "rings": 10
+            },
+            "material": "highlight",
+            "transform": {
+              "translate": [
+                0.177,
+                0.08,
+                0.491
+              ]
+            }
+          },
+          {
+            "name": "cheek_R",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.1,
+                0.06,
+                0.032
+              ],
+              "segments": 32,
+              "rings": 16
+            },
+            "material": "blush",
+            "transform": {
+              "translate": [
+                0.36,
+                -0.07,
+                0.345
+              ],
+              "rotate": [
+                0,
+                20,
+                0
+              ]
+            }
+          },
+          {
+            "name": "muzzle",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.245,
+                0.185,
+                0.195
+              ],
+              "segments": 56,
+              "rings": 28
+            },
+            "material": "muzzle",
+            "transform": {
+              "translate": [
+                0,
+                -0.105,
+                0.39
+              ]
+            }
+          },
+          {
+            "name": "nose",
+            "mesh": {
+              "type": "ellipsoid",
+              "radii": [
+                0.08,
+                0.054,
+                0.052
+              ],
+              "segments": 48,
+              "rings": 24
+            },
+            "material": "nose",
+            "transform": {
+              "translate": [
+                0,
+                -0.04,
+                0.552
+              ]
+            }
+          },
+          {
+            "name": "mouth_L",
+            "mesh": {
+              "type": "capsule",
+              "from": [
+                0,
+                -0.084,
+                0.588
+              ],
+              "to": [
+                -0.058,
+                -0.112,
+                0.582
+              ],
+              "radius": 0.0095,
+              "segments": 16,
+              "cap_rings": 4
+            },
+            "material": "nose"
+          },
+          {
+            "name": "mouth_R",
+            "mesh": {
+              "type": "capsule",
+              "from": [
+                0,
+                -0.084,
+                0.588
+              ],
+              "to": [
+                0.058,
+                -0.112,
+                0.582
+              ],
+              "radius": 0.0095,
+              "segments": 16,
+              "cap_rings": 4
+            },
+            "material": "nose"
+          }
+        ]
+      },
+      {
+        "name": "arm_wave_upper",
+        "mesh": {
+          "type": "capsule",
+          "from": [
+            0.45,
+            1.24,
+            0.05
+          ],
+          "to": [
+            0.72,
+            1.42,
+            0.12
+          ],
+          "radius": 0.15,
+          "segments": 40,
+          "cap_rings": 10
+        },
+        "material": "fur_black"
+      },
+      {
+        "name": "arm_wave_fore",
+        "mesh": {
+          "type": "capsule",
+          "from": [
+            0.72,
+            1.42,
+            0.12
+          ],
+          "to": [
+            0.7,
+            1.74,
+            0.22
+          ],
+          "radius": 0.135,
+          "segments": 40,
+          "cap_rings": 10
+        },
+        "material": "fur_black"
+      },
+      {
+        "name": "paw_wave",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.168,
+            0.172,
+            0.15
+          ],
+          "segments": 48,
+          "rings": 24
+        },
+        "material": "fur_black",
+        "transform": {
+          "translate": [
+            0.7,
+            1.8,
+            0.245
+          ]
+        }
+      },
+      {
+        "name": "palm_pad",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.075,
+            0.065,
+            0.026
+          ],
+          "segments": 32,
+          "rings": 16
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.7,
+            1.755,
+            0.383
+          ]
+        }
+      },
+      {
+        "name": "palm_toe_1",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.037,
+            0.044,
+            0.022
+          ],
+          "segments": 28,
+          "rings": 14
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.642,
+            1.862,
+            0.364
+          ]
+        }
+      },
+      {
+        "name": "palm_toe_2",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.037,
+            0.044,
+            0.022
+          ],
+          "segments": 28,
+          "rings": 14
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.7,
+            1.883,
+            0.369
+          ]
+        }
+      },
+      {
+        "name": "palm_toe_3",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.037,
+            0.044,
+            0.022
+          ],
+          "segments": 28,
+          "rings": 14
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.758,
+            1.862,
+            0.364
+          ]
+        }
+      },
+      {
+        "name": "arm_bamboo_upper",
+        "mesh": {
+          "type": "capsule",
+          "from": [
+            -0.45,
+            1.24,
+            0.05
+          ],
+          "to": [
+            -0.7,
+            1.01,
+            0.18
+          ],
+          "radius": 0.15,
+          "segments": 40,
+          "cap_rings": 10
+        },
+        "material": "fur_black"
+      },
+      {
+        "name": "arm_bamboo_fore",
+        "mesh": {
+          "type": "capsule",
+          "from": [
+            -0.7,
+            1.01,
+            0.18
+          ],
+          "to": [
+            -0.55,
+            0.78,
+            0.39
+          ],
+          "radius": 0.135,
+          "segments": 40,
+          "cap_rings": 10
+        },
+        "material": "fur_black"
+      },
+      {
+        "name": "paw_bamboo",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.165,
+            0.155,
+            0.145
+          ],
+          "segments": 48,
+          "rings": 24
+        },
+        "material": "fur_black",
+        "transform": {
+          "translate": [
+            -0.5,
+            0.74,
+            0.42
+          ]
+        }
+      },
+      {
+        "name": "foot_L",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.255,
+            0.205,
+            0.36
+          ],
+          "segments": 56,
+          "rings": 28
+        },
+        "material": "fur_black",
+        "transform": {
+          "translate": [
+            -0.365,
+            0.225,
+            0.355
+          ],
+          "rotate": [
+            0,
+            -18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "sole_pad_L",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.08,
+            0.065,
+            0.026
+          ],
+          "segments": 32,
+          "rings": 16
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            -0.4577050983124842,
+            0.245,
+            0.640316954888546
+          ],
+          "rotate": [
+            0,
+            -18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "toe_L_1",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.03,
+            0.04,
+            0.021
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            -0.5321521098905154,
+            0.305,
+            0.6267361985016642
+          ],
+          "rotate": [
+            0,
+            -18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "toe_L_2",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.03,
+            0.04,
+            0.021
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            -0.46618951400758607,
+            0.305,
+            0.6664293013959124
+          ],
+          "rotate": [
+            0,
+            -18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "toe_L_3",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.03,
+            0.04,
+            0.021
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            -0.38949363244624247,
+            0.305,
+            0.6730887476579062
+          ],
+          "rotate": [
+            0,
+            -18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "foot_R",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.255,
+            0.205,
+            0.36
+          ],
+          "segments": 56,
+          "rings": 28
+        },
+        "material": "fur_black",
+        "transform": {
+          "translate": [
+            0.365,
+            0.225,
+            0.355
+          ],
+          "rotate": [
+            0,
+            18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "sole_pad_R",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.08,
+            0.065,
+            0.026
+          ],
+          "segments": 32,
+          "rings": 16
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.4577050983124842,
+            0.245,
+            0.640316954888546
+          ],
+          "rotate": [
+            0,
+            18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "toe_R_1",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.03,
+            0.04,
+            0.021
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.38949363244624247,
+            0.305,
+            0.6730887476579062
+          ],
+          "rotate": [
+            0,
+            18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "toe_R_2",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.03,
+            0.04,
+            0.021
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.46618951400758607,
+            0.305,
+            0.6664293013959124
+          ],
+          "rotate": [
+            0,
+            18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "toe_R_3",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.03,
+            0.04,
+            0.021
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "paw_pad",
+        "transform": {
+          "translate": [
+            0.5321521098905154,
+            0.305,
+            0.6267361985016642
+          ],
+          "rotate": [
+            0,
+            18,
+            0
+          ]
+        }
+      },
+      {
+        "name": "bamboo_stem",
+        "mesh": {
+          "type": "capsule",
+          "from": [
+            -0.667,
+            0.055,
+            0.41
+          ],
+          "to": [
+            -0.427,
+            1.6,
+            0.49
+          ],
+          "radius": 0.048,
+          "segments": 28,
+          "cap_rings": 6
+        },
+        "material": "bamboo_green"
+      },
+      {
+        "name": "bamboo_node_1",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.057,
+            0.022,
+            0.057
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "bamboo_dark",
+        "transform": {
+          "translate": [
+            -0.6238,
+            0.3331,
+            0.4244
+          ],
+          "rotate": [
+            0,
+            0,
+            -9
+          ]
+        }
+      },
+      {
+        "name": "bamboo_node_2",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.057,
+            0.022,
+            0.057
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "bamboo_dark",
+        "transform": {
+          "translate": [
+            -0.5638000000000001,
+            0.7193500000000002,
+            0.44439999999999996
+          ],
+          "rotate": [
+            0,
+            0,
+            -9
+          ]
+        }
+      },
+      {
+        "name": "bamboo_node_3",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.057,
+            0.022,
+            0.057
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "bamboo_dark",
+        "transform": {
+          "translate": [
+            -0.5014000000000001,
+            1.1210499999999999,
+            0.4652
+          ],
+          "rotate": [
+            0,
+            0,
+            -9
+          ]
+        }
+      },
+      {
+        "name": "bamboo_node_4",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.057,
+            0.022,
+            0.057
+          ],
+          "segments": 24,
+          "rings": 12
+        },
+        "material": "bamboo_dark",
+        "transform": {
+          "translate": [
+            -0.4462,
+            1.4764000000000002,
+            0.4836
+          ],
+          "rotate": [
+            0,
+            0,
+            -9
+          ]
+        }
+      },
+      {
+        "name": "bamboo_leaf_upright",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.046,
+            0.165,
+            0.02
+          ],
+          "segments": 32,
+          "rings": 16
+        },
+        "material": "bamboo_leaf_light",
+        "transform": {
+          "translate": [
+            -0.388,
+            1.735,
+            0.505
+          ],
+          "rotate": [
+            0,
+            0,
+            -15
+          ]
+        }
+      },
+      {
+        "name": "bamboo_leaf_right",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.048,
+            0.15,
+            0.019
+          ],
+          "segments": 32,
+          "rings": 16
+        },
+        "material": "bamboo_leaf",
+        "transform": {
+          "translate": [
+            -0.315,
+            1.655,
+            0.515
+          ],
+          "rotate": [
+            0,
+            0,
+            -50
+          ]
+        }
+      },
+      {
+        "name": "bamboo_leaf_left",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.047,
+            0.145,
+            0.019
+          ],
+          "segments": 32,
+          "rings": 16
+        },
+        "material": "bamboo_leaf",
+        "transform": {
+          "translate": [
+            -0.555,
+            1.66,
+            0.5
+          ],
+          "rotate": [
+            0,
+            0,
+            48
+          ]
+        }
+      },
+      {
+        "name": "bamboo_leaf_back",
+        "mesh": {
+          "type": "ellipsoid",
+          "radii": [
+            0.04,
+            0.125,
+            0.016
+          ],
+          "segments": 28,
+          "rings": 14
+        },
+        "material": "bamboo_leaf_light",
+        "transform": {
+          "translate": [
+            -0.365,
+            1.61,
+            0.545
+          ],
+          "rotate": [
+            0,
+            0,
+            34
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,1980 @@
+# a4d 1.0.0 - Agent-friendly procedural 3D modeling, written entirely in Magic.
+#
+# The program reads a small line-oriented key=value recipe, builds procedural
+# meshes in flat float64 arrays, and writes GLB / glTF / binary PLY / OBJ+MTL.
+# No Python, NumPy, trimesh, JavaScript or C code is used by a4d itself.
+
+import math
+import str
+import file
+import sys
+import io
+import struct
+import fs
+
+
+# ---------------------------------------------------------------------------
+# Data types
+
+
+class Xform:
+    m00: float64
+    m01: float64
+    m02: float64
+    m10: float64
+    m11: float64
+    m12: float64
+    m20: float64
+    m21: float64
+    m22: float64
+    tx: float64
+    ty: float64
+    tz: float64
+
+    def __init__(self) -> None:
+        self.m00 = 1.0
+        self.m01 = 0.0
+        self.m02 = 0.0
+        self.m10 = 0.0
+        self.m11 = 1.0
+        self.m12 = 0.0
+        self.m20 = 0.0
+        self.m21 = 0.0
+        self.m22 = 1.0
+        self.tx = 0.0
+        self.ty = 0.0
+        self.tz = 0.0
+
+
+class Material:
+    name: str
+    r: float64
+    g: float64
+    b: float64
+    roughness: float64
+    metallic: float64
+    er: float64
+    eg: float64
+    eb: float64
+
+    def __init__(self, name: str, r: float64, g: float64, b: float64, roughness: float64, metallic: float64, er: float64, eg: float64, eb: float64) -> None:
+        self.name = name
+        self.r = r
+        self.g = g
+        self.b = b
+        self.roughness = roughness
+        self.metallic = metallic
+        self.er = er
+        self.eg = eg
+        self.eb = eb
+
+
+class MeshData:
+    positions: list[float64]
+    normals: list[float64]
+    indices: list[int]
+
+    def __init__(self) -> None:
+        self.positions = []
+        self.normals = []
+        self.indices = []
+
+
+class Builder:
+    scene_name: str
+    materials: list[Material]
+    positions: list[float64]
+    normals: list[float64]
+    indices: list[int]
+    vert_material: list[int]
+    tri_material: list[int]
+    part_count: int
+
+    def __init__(self) -> None:
+        self.scene_name = "Untitled"
+        self.materials = [Material("default", 0.82, 0.76, 0.69, 0.75, 0.0, 0.0, 0.0, 0.0)]
+        self.positions = []
+        self.normals = []
+        self.indices = []
+        self.vert_material = []
+        self.tri_material = []
+        self.part_count = 0
+
+
+class GltfCore:
+    text: str
+    binary: list[byte]
+
+    def __init__(self, text: str, binary: list[byte]) -> None:
+        self.text = text
+        self.binary = binary
+
+
+# ---------------------------------------------------------------------------
+# Tuple/scalar vector helpers and transforms
+
+
+def cross3(ax: float64, ay: float64, az: float64, bx: float64, by: float64, bz: float64) -> (float64, float64, float64):
+    return (ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx)
+
+
+def normalize3(x: float64, y: float64, z: float64) -> (float64, float64, float64):
+    length: float64 = math.sqrt(x * x + y * y + z * z)
+    if length < 1.0e-15:
+        return (0.0, 1.0, 0.0)
+    return (x / length, y / length, z / length)
+
+
+def make_xform(tx: float64, ty: float64, tz: float64, rxd: float64, ryd: float64, rzd: float64) -> Xform:
+    x: Xform = Xform()
+    x.tx = tx
+    x.ty = ty
+    x.tz = tz
+    k: float64 = math.pi() / 180.0
+    rx: float64 = rxd * k
+    ry: float64 = ryd * k
+    rz: float64 = rzd * k
+    cosx: float64 = math.cos(rx)
+    sinx: float64 = math.sin(rx)
+    cosy: float64 = math.cos(ry)
+    siny: float64 = math.sin(ry)
+    cosz: float64 = math.cos(rz)
+    sinz: float64 = math.sin(rz)
+    t00: float64 = cosz * cosy
+    t01: float64 = cosz * siny * sinx - sinz * cosx
+    t02: float64 = cosz * siny * cosx + sinz * sinx
+    t10: float64 = sinz * cosy
+    t11: float64 = sinz * siny * sinx + cosz * cosx
+    t12: float64 = sinz * siny * cosx - cosz * sinx
+    t20: float64 = 0.0 - siny
+    t21: float64 = cosy * sinx
+    t22: float64 = cosy * cosx
+    x.m00 = t00
+    x.m01 = t01
+    x.m02 = t02
+    x.m10 = t10
+    x.m11 = t11
+    x.m12 = t12
+    x.m20 = t20
+    x.m21 = t21
+    x.m22 = t22
+    return x
+
+
+def make_basis_xform(ax: float64, ay: float64, az: float64, ox: float64, oy: float64, oz: float64) -> Xform:
+    length: float64 = math.sqrt(ax * ax + ay * ay + az * az)
+    yy: float64 = ay / length
+    yx: float64 = ax / length
+    yz: float64 = az / length
+    hx: float64 = 0.0
+    hy: float64 = 1.0
+    hz: float64 = 0.0
+    yy_abs: float64 = yy
+    if yy_abs < 0.0:
+        yy_abs = 0.0 - yy_abs
+    if yy_abs >= 0.9:
+        hy = 0.0
+        hz = 1.0
+    vx: float64 = yy * hz - yz * hy
+    vy: float64 = yz * hx - yx * hz
+    vz: float64 = yx * hy - yy * hx
+    xlen: float64 = math.sqrt(vx * vx + vy * vy + vz * vz)
+    vx = vx / xlen
+    vy = vy / xlen
+    vz = vz / xlen
+    zx: float64 = vy * yz - vz * yy
+    zy: float64 = vz * yx - vx * yz
+    zz: float64 = vx * yy - vy * yx
+    x: Xform = Xform()
+    x.tx = ox
+    x.ty = oy
+    x.tz = oz
+    x.m00 = vx
+    x.m01 = yx
+    x.m02 = zx
+    x.m10 = vy
+    x.m11 = yy
+    x.m12 = zy
+    x.m20 = vz
+    x.m21 = yz
+    x.m22 = zz
+    return x
+
+
+def transform_point3(ref x: Xform, px: float64, py: float64, pz: float64) -> (float64, float64, float64):
+    return (x.tx + x.m00 * px + x.m01 * py + x.m02 * pz, x.ty + x.m10 * px + x.m11 * py + x.m12 * pz, x.tz + x.m20 * px + x.m21 * py + x.m22 * pz)
+
+
+def transform_normal3(ref x: Xform, nx: float64, ny: float64, nz: float64) -> (float64, float64, float64):
+    wx: float64 = x.m00 * nx + x.m01 * ny + x.m02 * nz
+    wy: float64 = x.m10 * nx + x.m11 * ny + x.m12 * nz
+    wz: float64 = x.m20 * nx + x.m21 * ny + x.m22 * nz
+    return normalize3(wx, wy, wz)
+
+
+# ---------------------------------------------------------------------------
+# Flat mesh construction helpers
+
+
+def mesh_add_vertex(ref m: MeshData, x: float64, y: float64, z: float64, nx: float64, ny: float64, nz: float64) -> int:
+    append(m.positions, x)
+    append(m.positions, y)
+    append(m.positions, z)
+    append(m.normals, nx)
+    append(m.normals, ny)
+    append(m.normals, nz)
+    return 0
+
+
+def add_tri_checked(ref m: MeshData, a: int, b: int, c: int) -> int:
+    if a < 0:
+        return 0
+    a3: int = a * 3
+    b3: int = b * 3
+    c3: int = c * 3
+    ax: float64 = m.positions[a3]
+    ay: float64 = m.positions[a3 + 1]
+    az: float64 = m.positions[a3 + 2]
+    ux: float64 = m.positions[b3] - ax
+    uy: float64 = m.positions[b3 + 1] - ay
+    uz: float64 = m.positions[b3 + 2] - az
+    vx: float64 = m.positions[c3] - ax
+    vy: float64 = m.positions[c3 + 1] - ay
+    vz: float64 = m.positions[c3 + 2] - az
+    cx: float64 = uy * vz - uz * vy
+    cy: float64 = uz * vx - ux * vz
+    cz: float64 = ux * vy - uy * vx
+    if cx * cx + cy * cy + cz * cz > 1.0e-30:
+        append(m.indices, a)
+        append(m.indices, b)
+        append(m.indices, c)
+    return 0
+
+
+def add_mesh_face(ref m: MeshData, ax: float64, ay: float64, az: float64, bx: float64, by: float64, bz: float64, cx: float64, cy: float64, cz: float64, dx: float64, dy: float64, dz: float64, nx: float64, ny: float64, nz: float64) -> int:
+    base: int = len(m.positions) / 3
+    _: int = mesh_add_vertex(m, ax, ay, az, nx, ny, nz)
+    _: int = mesh_add_vertex(m, bx, by, bz, nx, ny, nz)
+    _: int = mesh_add_vertex(m, cx, cy, cz, nx, ny, nz)
+    _: int = mesh_add_vertex(m, dx, dy, dz, nx, ny, nz)
+    _: int = add_tri_checked(m, base, base + 1, base + 2)
+    _: int = add_tri_checked(m, base, base + 2, base + 3)
+    return 0
+
+
+def transform_mesh_in_place(ref m: MeshData, ref x: Xform) -> int:
+    out_p: list[float64] = []
+    out_n: list[float64] = []
+    count: int = len(m.positions) / 3
+    i: int = 0
+    while i < count:
+        p3: int = i * 3
+        px: float64 = m.positions[p3]
+        py: float64 = m.positions[p3 + 1]
+        pz: float64 = m.positions[p3 + 2]
+        nx: float64 = m.normals[p3]
+        ny: float64 = m.normals[p3 + 1]
+        nz: float64 = m.normals[p3 + 2]
+        (wx, wy, wz) = transform_point3(x, px, py, pz)
+        (wnx, wny, wnz) = transform_normal3(x, nx, ny, nz)
+        append(out_p, wx)
+        append(out_p, wy)
+        append(out_p, wz)
+        append(out_n, wnx)
+        append(out_n, wny)
+        append(out_n, wnz)
+        i = i + 1
+    m.positions = out_p
+    m.normals = out_n
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Procedural primitives; all arrays are flat x,y,z interleaved lists
+
+
+def make_ellipsoid(rx: float64, ry: float64, rz: float64, segments: int, rings: int) -> MeshData:
+    m: MeshData = MeshData()
+    pi: float64 = math.pi()
+    cols: int = segments + 1
+    i: int = 0
+    while i <= rings:
+        theta: float64 = pi * float64(i) / float64(rings)
+        st: float64 = math.sin(theta)
+        ct: float64 = math.cos(theta)
+        j: int = 0
+        while j < cols:
+            phi: float64 = 2.0 * pi * float64(j) / float64(segments)
+            sp: float64 = math.sin(phi)
+            cp: float64 = math.cos(phi)
+            ux: float64 = st * cp
+            uz: float64 = st * sp
+            nx: float64 = ux / rx
+            ny: float64 = ct / ry
+            nz: float64 = uz / rz
+            nl: float64 = math.sqrt(nx * nx + ny * ny + nz * nz)
+            _: int = mesh_add_vertex(m, rx * ux, ry * ct, rz * uz, nx / nl, ny / nl, nz / nl)
+            j = j + 1
+        i = i + 1
+    i = 0
+    while i < rings:
+        row: int = i * cols
+        below: int = row + cols
+        j = 0
+        while j < segments:
+            a: int = row + j
+            b: int = a + 1
+            c: int = below + j
+            d2: int = c + 1
+            _: int = add_tri_checked(m, a, b, c)
+            _: int = add_tri_checked(m, b, d2, c)
+            j = j + 1
+        i = i + 1
+    return m
+
+
+def make_box(sx: float64, sy: float64, sz: float64) -> MeshData:
+    m: MeshData = MeshData()
+    x: float64 = sx * 0.5
+    y: float64 = sy * 0.5
+    z: float64 = sz * 0.5
+    nx: float64 = 0.0 - x
+    ny: float64 = 0.0 - y
+    nz: float64 = 0.0 - z
+    _: int = add_mesh_face(m, nx, ny, z, x, ny, z, x, y, z, nx, y, z, 0.0, 0.0, 1.0)
+    _: int = add_mesh_face(m, x, ny, nz, nx, ny, nz, nx, y, nz, x, y, nz, 0.0, 0.0, -1.0)
+    _: int = add_mesh_face(m, x, ny, z, x, ny, nz, x, y, nz, x, y, z, 1.0, 0.0, 0.0)
+    _: int = add_mesh_face(m, nx, ny, nz, nx, ny, z, nx, y, z, nx, y, nz, -1.0, 0.0, 0.0)
+    _: int = add_mesh_face(m, nx, y, z, x, y, z, x, y, nz, nx, y, nz, 0.0, 1.0, 0.0)
+    _: int = add_mesh_face(m, nx, ny, nz, x, ny, nz, x, ny, z, nx, ny, z, 0.0, -1.0, 0.0)
+    return m
+
+
+def make_capsule_y(radius: float64, height: float64, segments: int, cap_rings: int) -> MeshData:
+    m: MeshData = MeshData()
+    half: float64 = (height - 2.0 * radius) * 0.5
+    if half < 0.0:
+        half = 0.0
+    ring_list: list[float64] = []
+    i: int = 0
+    while i <= cap_rings:
+        ang: float64 = (math.pi() * 0.5) * float64(i) / float64(cap_rings)
+        append(ring_list, radius * math.sin(ang))
+        append(ring_list, half + radius * math.cos(ang))
+        append(ring_list, math.sin(ang))
+        append(ring_list, math.cos(ang))
+        i = i + 1
+    start: int = 0
+    if half <= 1.0e-12:
+        start = 1
+    i = start
+    while i <= cap_rings:
+        ang = (math.pi() * 0.5) * float64(i) / float64(cap_rings)
+        append(ring_list, radius * math.cos(ang))
+        append(ring_list, 0.0 - half - radius * math.sin(ang))
+        append(ring_list, math.cos(ang))
+        append(ring_list, 0.0 - math.sin(ang))
+        i = i + 1
+
+    ring_count: int = len(ring_list) / 4
+    cols: int = segments + 1
+    r: int = 0
+    while r < ring_count:
+        rb: int = r * 4
+        radial: float64 = ring_list[rb]
+        ry0: float64 = ring_list[rb + 1]
+        nr: float64 = ring_list[rb + 2]
+        ny0: float64 = ring_list[rb + 3]
+        j: int = 0
+        while j < cols:
+            phi: float64 = 2.0 * math.pi() * float64(j) / float64(segments)
+            cp: float64 = math.cos(phi)
+            sp: float64 = math.sin(phi)
+            nx: float64 = nr * cp
+            ny: float64 = ny0
+            nz: float64 = nr * sp
+            nl: float64 = math.sqrt(nx * nx + ny * ny + nz * nz)
+            _: int = mesh_add_vertex(m, radial * cp, ry0, radial * sp, nx / nl, ny / nl, nz / nl)
+            j = j + 1
+        r = r + 1
+
+    i = 0
+    while i < ring_count - 1:
+        row: int = i * cols
+        below: int = row + cols
+        j = 0
+        while j < segments:
+            a: int = row + j
+            b: int = a + 1
+            c: int = below + j
+            d: int = c + 1
+            _: int = add_tri_checked(m, a, b, c)
+            _: int = add_tri_checked(m, b, d, c)
+            j = j + 1
+        i = i + 1
+    return m
+
+
+def make_cylinder(rb: float64, rt: float64, height: float64, segments: int, capped: bool) -> MeshData:
+    m: MeshData = MeshData()
+    y_bottom: float64 = 0.0 - height * 0.5
+    y_top: float64 = height * 0.5
+    cols: int = segments + 1
+    j: int = 0
+    while j < cols:
+        phi: float64 = 2.0 * math.pi() * float64(j) / float64(segments)
+        cp: float64 = math.cos(phi)
+        sp: float64 = math.sin(phi)
+        nx: float64 = height * cp
+        ny: float64 = rb - rt
+        nz: float64 = height * sp
+        nl: float64 = math.sqrt(nx * nx + ny * ny + nz * nz)
+        _: int = mesh_add_vertex(m, rb * cp, y_bottom, rb * sp, nx / nl, ny / nl, nz / nl)
+        j = j + 1
+    j = 0
+    while j < cols:
+        phi = 2.0 * math.pi() * float64(j) / float64(segments)
+        cp = math.cos(phi)
+        sp = math.sin(phi)
+        nx = height * cp
+        ny = rb - rt
+        nz = height * sp
+        nl = math.sqrt(nx * nx + ny * ny + nz * nz)
+        _: int = mesh_add_vertex(m, rt * cp, y_top, rt * sp, nx / nl, ny / nl, nz / nl)
+        j = j + 1
+
+    j = 0
+    while j < segments:
+        a: int = j
+        b: int = j + 1
+        c: int = cols + j
+        d: int = c + 1
+        _: int = add_tri_checked(m, a, c, b)
+        _: int = add_tri_checked(m, b, c, d)
+        j = j + 1
+
+    if capped:
+        if rt > 1.0e-12:
+            center: int = len(m.positions) / 3
+            _: int = mesh_add_vertex(m, 0.0, y_top, 0.0, 0.0, 1.0, 0.0)
+            ring_start: int = len(m.positions) / 3
+            j = 0
+            while j < cols:
+                phi = 2.0 * math.pi() * float64(j) / float64(segments)
+                _: int = mesh_add_vertex(m, rt * math.cos(phi), y_top, rt * math.sin(phi), 0.0, 1.0, 0.0)
+                j = j + 1
+            j = 0
+            while j < segments:
+                _: int = add_tri_checked(m, center, ring_start + j + 1, ring_start + j)
+                j = j + 1
+        if rb > 1.0e-12:
+            center2: int = len(m.positions) / 3
+            _: int = mesh_add_vertex(m, 0.0, y_bottom, 0.0, 0.0, -1.0, 0.0)
+            ring_start2: int = len(m.positions) / 3
+            j = 0
+            while j < cols:
+                phi = 2.0 * math.pi() * float64(j) / float64(segments)
+                _: int = mesh_add_vertex(m, rb * math.cos(phi), y_bottom, rb * math.sin(phi), 0.0, -1.0, 0.0)
+                j = j + 1
+            j = 0
+            while j < segments:
+                _: int = add_tri_checked(m, center2, ring_start2 + j, ring_start2 + j + 1)
+                j = j + 1
+    return m
+
+
+def make_torus(major: float64, minor: float64, major_segments: int, minor_segments: int) -> MeshData:
+    m: MeshData = MeshData()
+    i: int = 0
+    while i < major_segments:
+        phi: float64 = 2.0 * math.pi() * float64(i) / float64(major_segments)
+        cp: float64 = math.cos(phi)
+        sp: float64 = math.sin(phi)
+        j: int = 0
+        while j < minor_segments:
+            theta: float64 = 2.0 * math.pi() * float64(j) / float64(minor_segments)
+            ct: float64 = math.cos(theta)
+            st: float64 = math.sin(theta)
+            ring: float64 = major + minor * ct
+            _: int = mesh_add_vertex(m, ring * cp, minor * st, ring * sp, ct * cp, st, ct * sp)
+            j = j + 1
+        i = i + 1
+    i = 0
+    while i < major_segments:
+        inext: int = (i + 1) % major_segments
+        j = 0
+        while j < minor_segments:
+            jnext: int = (j + 1) % minor_segments
+            a: int = i * minor_segments + j
+            b: int = i * minor_segments + jnext
+            c: int = inext * minor_segments + j
+            d: int = inext * minor_segments + jnext
+            _: int = add_tri_checked(m, a, b, c)
+            _: int = add_tri_checked(m, b, d, c)
+            j = j + 1
+        i = i + 1
+    return m
+
+
+def make_tube(ref points: list[float64], ref radii: list[float64], segments: int, capped: bool) -> MeshData:
+    m: MeshData = MeshData()
+    count: int = len(points) / 3
+    cols: int = segments + 1
+    prev_nx: float64 = 0.0
+    prev_ny: float64 = 0.0
+    prev_nz: float64 = 0.0
+    f_tx: float64 = 0.0
+    f_ty: float64 = 0.0
+    f_tz: float64 = 0.0
+    f_nx: float64 = 1.0
+    f_ny: float64 = 0.0
+    f_nz: float64 = 0.0
+    f_cx: float64 = 0.0
+    f_cy: float64 = 0.0
+    f_cz: float64 = 0.0
+    f_r: float64 = 1.0
+    l_tx: float64 = 0.0
+    l_ty: float64 = 0.0
+    l_tz: float64 = 0.0
+    l_nx: float64 = 1.0
+    l_ny: float64 = 0.0
+    l_nz: float64 = 0.0
+    l_cx: float64 = 0.0
+    l_cy: float64 = 0.0
+    l_cz: float64 = 0.0
+    l_r: float64 = 1.0
+
+    i: int = 0
+    while i < count:
+        base: int = i * 3
+        cx: float64 = points[base]
+        cy: float64 = points[base + 1]
+        cz: float64 = points[base + 2]
+        tx: float64 = 0.0
+        ty: float64 = 0.0
+        tz: float64 = 0.0
+        if i == 0:
+            tx = points[3] - cx
+            ty = points[4] - cy
+            tz = points[5] - cz
+        else:
+            if i == count - 1:
+                tx = cx - points[base - 3]
+                ty = cy - points[base - 2]
+                tz = cz - points[base - 1]
+            else:
+                tx = points[base + 3] - points[base - 3]
+                ty = points[base + 4] - points[base - 2]
+                tz = points[base + 5] - points[base - 1]
+        (tx2, ty2, tz2) = normalize3(tx, ty, tz)
+        tx = tx2
+        ty = ty2
+        tz = tz2
+
+        nx: float64 = 0.0
+        ny: float64 = 0.0
+        nz: float64 = 0.0
+        if i == 0:
+            upx: float64 = 0.0
+            upy: float64 = 1.0
+            upz: float64 = 0.0
+            abs_ty: float64 = ty
+            if abs_ty < 0.0:
+                abs_ty = 0.0 - abs_ty
+            if abs_ty >= 0.9:
+                upx = 1.0
+                upy = 0.0
+            d: float64 = upx * tx + upy * ty + upz * tz
+            (nx2, ny2, nz2) = normalize3(upx - tx * d, upy - ty * d, upz - tz * d)
+            nx = nx2
+            ny = ny2
+            nz = nz2
+        else:
+            d = prev_nx * tx + prev_ny * ty + prev_nz * tz
+            (nx3, ny3, nz3) = normalize3(prev_nx - tx * d, prev_ny - ty * d, prev_nz - tz * d)
+            nx = nx3
+            ny = ny3
+            nz = nz3
+        bx: float64 = ty * nz - tz * ny
+        by: float64 = tz * nx - tx * nz
+        bz: float64 = tx * ny - ty * nx
+        rad: float64 = radii[i]
+        j: int = 0
+        while j < cols:
+            phi: float64 = 2.0 * math.pi() * float64(j) / float64(segments)
+            cp: float64 = math.cos(phi)
+            sp: float64 = math.sin(phi)
+            rx: float64 = cp * nx + sp * bx
+            ry: float64 = cp * ny + sp * by
+            rz: float64 = cp * nz + sp * bz
+            _: int = mesh_add_vertex(m, cx + rad * rx, cy + rad * ry, cz + rad * rz, rx, ry, rz)
+            j = j + 1
+        if i == 0:
+            f_tx = tx
+            f_ty = ty
+            f_tz = tz
+            f_nx = nx
+            f_ny = ny
+            f_nz = nz
+            f_cx = cx
+            f_cy = cy
+            f_cz = cz
+            f_r = rad
+        if i == count - 1:
+            l_tx = tx
+            l_ty = ty
+            l_tz = tz
+            l_nx = nx
+            l_ny = ny
+            l_nz = nz
+            l_cx = cx
+            l_cy = cy
+            l_cz = cz
+            l_r = rad
+        prev_nx = nx
+        prev_ny = ny
+        prev_nz = nz
+        i = i + 1
+
+    i = 0
+    while i < count - 1:
+        row: int = i * cols
+        below: int = row + cols
+        j = 0
+        while j < segments:
+            a: int = row + j
+            b: int = a + 1
+            c: int = below + j
+            d2: int = c + 1
+            _: int = add_tri_checked(m, a, b, c)
+            _: int = add_tri_checked(m, b, d2, c)
+            j = j + 1
+        i = i + 1
+
+    if capped:
+        fbx: float64 = f_ty * f_nz - f_tz * f_ny
+        fby: float64 = f_tz * f_nx - f_tx * f_nz
+        fbz: float64 = f_tx * f_ny - f_ty * f_nx
+        fc: int = len(m.positions) / 3
+        _: int = mesh_add_vertex(m, f_cx, f_cy, f_cz, 0.0 - f_tx, 0.0 - f_ty, 0.0 - f_tz)
+        fr: int = len(m.positions) / 3
+        j = 0
+        while j < cols:
+            phi = 2.0 * math.pi() * float64(j) / float64(segments)
+            cp = math.cos(phi)
+            sp = math.sin(phi)
+            rx = cp * f_nx + sp * fbx
+            ry = cp * f_ny + sp * fby
+            rz = cp * f_nz + sp * fbz
+            _: int = mesh_add_vertex(m, f_cx + f_r * rx, f_cy + f_r * ry, f_cz + f_r * rz, 0.0 - f_tx, 0.0 - f_ty, 0.0 - f_tz)
+            j = j + 1
+        j = 0
+        while j < segments:
+            _: int = add_tri_checked(m, fc, fr + j + 1, fr + j)
+            j = j + 1
+
+        lbx: float64 = l_ty * l_nz - l_tz * l_ny
+        lby: float64 = l_tz * l_nx - l_tx * l_nz
+        lbz: float64 = l_tx * l_ny - l_ty * l_nx
+        lc: int = len(m.positions) / 3
+        _: int = mesh_add_vertex(m, l_cx, l_cy, l_cz, l_tx, l_ty, l_tz)
+        lr: int = len(m.positions) / 3
+        j = 0
+        while j < cols:
+            phi = 2.0 * math.pi() * float64(j) / float64(segments)
+            cp = math.cos(phi)
+            sp = math.sin(phi)
+            rx = cp * l_nx + sp * lbx
+            ry = cp * l_ny + sp * lby
+            rz = cp * l_nz + sp * lbz
+            _: int = mesh_add_vertex(m, l_cx + l_r * rx, l_cy + l_r * ry, l_cz + l_r * rz, l_tx, l_ty, l_tz)
+            j = j + 1
+        j = 0
+        while j < segments:
+            _: int = add_tri_checked(m, lc, lr + j, lr + j + 1)
+            j = j + 1
+    return m
+
+
+# ---------------------------------------------------------------------------
+# Builder operations; all geometry lives in flat Builder fields
+
+
+def builder_add_material(ref b: Builder, ref name: str, r: float64, g: float64, bcol: float64, roughness: float64, metallic: float64, er: float64, eg: float64, eb: float64) -> int:
+    i: int = 0
+    while i < len(b.materials):
+        if str.eq(b.materials[i].name, name) != 0:
+            return 0
+        i = i + 1
+    owned_name: str = str.slice(name, 0, str.len(name))
+    append(b.materials, Material(owned_name, r, g, bcol, roughness, metallic, er, eg, eb))
+    return 1
+
+
+def builder_material_index(ref b: Builder, ref name: str) -> int:
+    i: int = 0
+    while i < len(b.materials):
+        if str.eq(b.materials[i].name, name) != 0:
+            return i
+        i = i + 1
+    return -1
+
+
+def builder_add_mesh(ref b: Builder, material_index: int, ref xf: Xform, ref m: MeshData) -> int:
+    if material_index < 0 or material_index >= len(b.materials):
+        return 0
+    if len(m.positions) == 0 or len(m.indices) == 0:
+        return 0
+    offset: int = len(b.positions) / 3
+    i: int = 0
+    count: int = len(m.positions) / 3
+    while i < count:
+        k: int = i * 3
+        px: float64 = m.positions[k]
+        py: float64 = m.positions[k + 1]
+        pz: float64 = m.positions[k + 2]
+        nx: float64 = m.normals[k]
+        ny: float64 = m.normals[k + 1]
+        nz: float64 = m.normals[k + 2]
+        (wx, wy, wz) = transform_point3(xf, px, py, pz)
+        (wnx, wny, wnz) = transform_normal3(xf, nx, ny, nz)
+        append(b.positions, wx)
+        append(b.positions, wy)
+        append(b.positions, wz)
+        append(b.normals, wnx)
+        append(b.normals, wny)
+        append(b.normals, wnz)
+        append(b.vert_material, material_index)
+        i = i + 1
+    i = 0
+    while i < len(m.indices):
+        append(b.indices, m.indices[i] + offset)
+        append(b.indices, m.indices[i + 1] + offset)
+        append(b.indices, m.indices[i + 2] + offset)
+        append(b.tri_material, material_index)
+        i = i + 3
+    b.part_count = b.part_count + 1
+    return 1
+
+
+# ---------------------------------------------------------------------------
+# Recipe parsing: UTF-8 text, one key=value record per line
+
+
+def owned_copy(ref s: str) -> str:
+    return str.slice(s, 0, str.len(s))
+
+
+def is_bad_triplet(x: float64, y: float64, z: float64) -> bool:
+    return x < -1.0e299 or y < -1.0e299 or z < -1.0e299
+
+
+def line_error(line_no: int, ref msg: str) -> int:
+    _: int = io.write_stderr(f"a4d: error: line {line_no}: {msg}\n")
+    return 0
+
+
+def is_float_token(ref s: str) -> bool:
+    n: int = str.len(s)
+    if n == 0:
+        return false
+    digits: int = 0
+    i: int = 0
+    while i < n:
+        ch: int = __char_at(s, i)
+        if ch >= 48 and ch <= 57:
+            digits = digits + 1
+        else:
+            if ch != 46 and ch != 43 and ch != 45 and ch != 101 and ch != 69:
+                return false
+        i = i + 1
+    return digits > 0
+
+
+def is_int_token(ref s: str) -> bool:
+    n: int = str.len(s)
+    if n == 0:
+        return false
+    start: int = 0
+    first: int = __char_at(s, 0)
+    if first == 43 or first == 45:
+        start = 1
+    if start >= n:
+        return false
+    i: int = start
+    while i < n:
+        ch: int = __char_at(s, i)
+        if ch < 48 or ch > 57:
+            return false
+        i = i + 1
+    return true
+
+
+def parse_vec3_token(ref s: str) -> (float64, float64, float64):
+    parts: list[str] = str.split(s, ",")
+    if len(parts) != 3:
+        return (-1.0e300, -1.0e300, -1.0e300)
+    if is_float_token(parts[0]) == false:
+        return (-1.0e300, -1.0e300, -1.0e300)
+    if is_float_token(parts[1]) == false:
+        return (-1.0e300, -1.0e300, -1.0e300)
+    if is_float_token(parts[2]) == false:
+        return (-1.0e300, -1.0e300, -1.0e300)
+    return (__str_to_float64(parts[0]), __str_to_float64(parts[1]), __str_to_float64(parts[2]))
+
+
+def parse_points_token(ref s: str) -> list[float64]:
+    chunks: list[str] = str.split(s, ";")
+    out: list[float64] = []
+    i: int = 0
+    while i < len(chunks):
+        (px, py, pz) = parse_vec3_token(chunks[i])
+        if is_bad_triplet(px, py, pz):
+            empty: list[float64] = []
+            return empty
+        append(out, px)
+        append(out, py)
+        append(out, pz)
+        i = i + 1
+    return out
+
+
+def hex_digit(ch: int) -> int:
+    if ch >= 48 and ch <= 57:
+        return ch - 48
+    if ch >= 65 and ch <= 70:
+        return ch - 55
+    if ch >= 97 and ch <= 102:
+        return ch - 87
+    return -1
+
+
+def parse_hex_color(ref s: str) -> (float64, float64, float64):
+    if str.len(s) != 7:
+        return (-1.0, -1.0, -1.0)
+    if __char_at(s, 0) != 35:
+        return (-1.0, -1.0, -1.0)
+    d0: int = hex_digit(__char_at(s, 1))
+    d1: int = hex_digit(__char_at(s, 2))
+    d2: int = hex_digit(__char_at(s, 3))
+    d3: int = hex_digit(__char_at(s, 4))
+    d4: int = hex_digit(__char_at(s, 5))
+    d5: int = hex_digit(__char_at(s, 6))
+    if d0 < 0 or d1 < 0 or d2 < 0 or d3 < 0 or d4 < 0 or d5 < 0:
+        return (-1.0, -1.0, -1.0)
+    return (float64(d0 * 16 + d1) / 255.0, float64(d2 * 16 + d3) / 255.0, float64(d4 * 16 + d5) / 255.0)
+
+
+def split_ws(ref s: str) -> list[str]:
+    out: list[str] = []
+    n: int = str.len(s)
+    i: int = 0
+    start: int = -1
+    while i < n:
+        ch: int = __char_at(s, i)
+        if ch == 32 or ch == 9 or ch == 13 or ch == 10:
+            if start >= 0:
+                append(out, str.slice(s, start, i))
+                start = -1
+        else:
+            if start < 0:
+                start = i
+        i = i + 1
+    if start >= 0:
+        append(out, str.slice(s, start, n))
+    return out
+
+
+def kv_index(ref keys: list[str], ref vals: list[str], ref key: str) -> int:
+    i: int = 0
+    while i < len(keys):
+        if str.eq(keys[i], key) != 0:
+            return i
+        i = i + 1
+    return -1
+
+
+def has_kv(ref keys: list[str], ref vals: list[str], ref key: str) -> bool:
+    return kv_index(keys, vals, key) >= 0
+
+
+def kv_text_or(ref keys: list[str], ref vals: list[str], ref key: str, ref default: str) -> str:
+    idx: int = kv_index(keys, vals, key)
+    if idx < 0:
+        return owned_copy(default)
+    return owned_copy(vals[idx])
+
+
+def kv_float_or(ref keys: list[str], ref vals: list[str], ref key: str, default: float64) -> float64:
+    idx: int = kv_index(keys, vals, key)
+    if idx < 0:
+        return default
+    if is_float_token(vals[idx]) == false:
+        return -1.0e300
+    return __str_to_float64(vals[idx])
+
+
+def kv_int_or(ref keys: list[str], ref vals: list[str], ref key: str, default: int) -> int:
+    idx: int = kv_index(keys, vals, key)
+    if idx < 0:
+        return default
+    if is_int_token(vals[idx]) == false:
+        return -1000000000
+    return str.to_int(vals[idx])
+
+
+def check_allowed(line_no: int, ref keys: list[str], ref allowed: list[str]) -> int:
+    i: int = 0
+    while i < len(keys):
+        found: int = 0
+        j: int = 0
+        while j < len(allowed):
+            if str.eq(keys[i], allowed[j]) != 0:
+                found = 1
+                break
+            else:
+                j = j + 1
+        if found == 0:
+            return line_error(line_no, "unknown option '" + owned_copy(keys[i]) + "'")
+        i = i + 1
+    return 1
+
+
+def parse_material_line(ref b: Builder, ref keys: list[str], ref vals: list[str], line_no: int) -> int:
+    allowed: list[str] = ["name", "color", "roughness", "metallic", "emissive"]
+    if check_allowed(line_no, keys, allowed) == 0:
+        return 0
+    name: str = kv_text_or(keys, vals, "name", "")
+    if str.len(name) == 0:
+        return line_error(line_no, "material requires name=<name>")
+    if builder_material_index(b, name) >= 0:
+        return line_error(line_no, "material '" + owned_copy(name) + "' is already defined")
+    if has_kv(keys, vals, "color") == false:
+        return line_error(line_no, "material requires color=#RRGGBB")
+    raw_color: str = kv_text_or(keys, vals, "color", "")
+    (cr, cg, cb) = parse_hex_color(raw_color)
+    if cr < 0.0:
+        return line_error(line_no, "color must be #RRGGBB")
+    rough: float64 = kv_float_or(keys, vals, "roughness", 0.75)
+    metal: float64 = kv_float_or(keys, vals, "metallic", 0.0)
+    if rough < 0.0 or rough > 1.0:
+        return line_error(line_no, "roughness must be in [0,1]")
+    if metal < 0.0 or metal > 1.0:
+        return line_error(line_no, "metallic must be in [0,1]")
+    em: str = kv_text_or(keys, vals, "emissive", "#000000")
+    (er, eg, eb) = parse_hex_color(em)
+    if er < 0.0:
+        return line_error(line_no, "emissive must be #RRGGBB")
+    ok: int = builder_add_material(b, name, cr, cg, cb, rough, metal, er, eg, eb)
+    if ok == 0:
+        return line_error(line_no, "failed to add material")
+    return 1
+
+
+def parse_shape_line(ref b: Builder, ref typ: str, ref keys: list[str], ref vals: list[str], line_no: int) -> int:
+    if has_kv(keys, vals, "name") == false:
+        return line_error(line_no, "shape requires name=<name>")
+    name: str = kv_text_or(keys, vals, "name", "part")
+    if str.len(name) == 0:
+        return line_error(line_no, "shape name must not be empty")
+    mat_name: str = kv_text_or(keys, vals, "material", "default")
+    if str.len(mat_name) == 0:
+        mat_name = owned_copy("default")
+    mat_idx: int = builder_material_index(b, mat_name)
+    if mat_idx < 0:
+        return line_error(line_no, "unknown material '" + owned_copy(mat_name) + "'")
+    at_raw: str = kv_text_or(keys, vals, "at", "0,0,0")
+    rot_raw: str = kv_text_or(keys, vals, "rotate", "0,0,0")
+    (atx, aty, atz) = parse_vec3_token(at_raw)
+    (rotx, roty, rotz) = parse_vec3_token(rot_raw)
+    if is_bad_triplet(atx, aty, atz) or is_bad_triplet(rotx, roty, rotz):
+        return line_error(line_no, "'at' and 'rotate' must be x,y,z triples of numbers")
+    xf: Xform = make_xform(atx, aty, atz, rotx, roty, rotz)
+
+    if str.eq(typ, "ellipsoid") != 0:
+        allowed: list[str] = ["name", "material", "at", "rotate", "radii", "segments", "rings"]
+        if check_allowed(line_no, keys, allowed) == 0:
+            return 0
+        if has_kv(keys, vals, "radii") == false:
+            return line_error(line_no, "ellipsoid requires radii=rx,ry,rz")
+        raw_r: str = kv_text_or(keys, vals, "radii", "")
+        rp: list[str] = str.split(raw_r, ",")
+        if len(rp) != 3:
+            return line_error(line_no, "radii must be rx,ry,rz")
+        rx: float64 = __str_to_float64(rp[0])
+        ry: float64 = __str_to_float64(rp[1])
+        rz: float64 = __str_to_float64(rp[2])
+        if rx <= 0.0 or ry <= 0.0 or rz <= 0.0:
+            return line_error(line_no, "radii must all be > 0")
+        segs: int = kv_int_or(keys, vals, "segments", 48)
+        rings: int = kv_int_or(keys, vals, "rings", 24)
+        if segs < 6 or segs > 256 or rings < 3 or rings > 160:
+            return line_error(line_no, "ellipsoid segments must be 6..256 and rings 3..160")
+        m: MeshData = make_ellipsoid(rx, ry, rz, segs, rings)
+        if builder_add_mesh(b, mat_idx, xf, m) == 0:
+            return line_error(line_no, "failed to add ellipsoid")
+        return 1
+
+    if str.eq(typ, "sphere") != 0:
+        allowed2: list[str] = ["name", "material", "at", "rotate", "radius", "segments", "rings"]
+        if check_allowed(line_no, keys, allowed2) == 0:
+            return 0
+        radius: float64 = kv_float_or(keys, vals, "radius", 0.0)
+        if radius <= 0.0:
+            return line_error(line_no, "sphere requires radius > 0")
+        segs2: int = kv_int_or(keys, vals, "segments", 48)
+        rings2: int = kv_int_or(keys, vals, "rings", 24)
+        if segs2 < 6 or segs2 > 256 or rings2 < 3 or rings2 > 160:
+            return line_error(line_no, "sphere segments must be 6..256 and rings 3..160")
+        m2: MeshData = make_ellipsoid(radius, radius, radius, segs2, rings2)
+        if builder_add_mesh(b, mat_idx, xf, m2) == 0:
+            return line_error(line_no, "failed to add sphere")
+        return 1
+
+    if str.eq(typ, "box") != 0:
+        allowed3: list[str] = ["name", "material", "at", "rotate", "size"]
+        if check_allowed(line_no, keys, allowed3) == 0:
+            return 0
+        if has_kv(keys, vals, "size") == false:
+            return line_error(line_no, "box requires size=sx,sy,sz")
+        raw_s: str = kv_text_or(keys, vals, "size", "")
+        szp: list[str] = str.split(raw_s, ",")
+        if len(szp) != 3:
+            return line_error(line_no, "size must be sx,sy,sz")
+        sx: float64 = __str_to_float64(szp[0])
+        sy: float64 = __str_to_float64(szp[1])
+        sz: float64 = __str_to_float64(szp[2])
+        if sx <= 0.0 or sy <= 0.0 or sz <= 0.0:
+            return line_error(line_no, "size must all be > 0")
+        m3: MeshData = make_box(sx, sy, sz)
+        if builder_add_mesh(b, mat_idx, xf, m3) == 0:
+            return line_error(line_no, "failed to add box")
+        return 1
+
+    if str.eq(typ, "capsule") != 0:
+        allowed4: list[str] = ["name", "material", "at", "rotate", "radius", "height", "segments", "cap_rings", "from", "to"]
+        if check_allowed(line_no, keys, allowed4) == 0:
+            return 0
+        radius4: float64 = kv_float_or(keys, vals, "radius", 0.0)
+        if radius4 <= 0.0:
+            return line_error(line_no, "capsule requires radius > 0")
+        segs4: int = kv_int_or(keys, vals, "segments", 32)
+        caps4: int = kv_int_or(keys, vals, "cap_rings", 8)
+        if segs4 < 6 or segs4 > 256 or caps4 < 2 or caps4 > 64:
+            return line_error(line_no, "capsule segments must be 6..256 and cap_rings 2..64")
+        from_i: int = kv_index(keys, vals, "from")
+        to_i: int = kv_index(keys, vals, "to")
+        if from_i >= 0 or to_i >= 0:
+            if from_i < 0 or to_i < 0:
+                return line_error(line_no, "capsule requires both from=x,y,z and to=x,y,z")
+            if has_kv(keys, vals, "height"):
+                return line_error(line_no, "capsule cannot combine from/to with height")
+            if has_kv(keys, vals, "at") or has_kv(keys, vals, "rotate"):
+                return line_error(line_no, "capsule from/to is already positioned; omit at/rotate")
+            from_raw: str = kv_text_or(keys, vals, "from", "")
+            to_raw: str = kv_text_or(keys, vals, "to", "")
+            (fx, fy, fz) = parse_vec3_token(from_raw)
+            (tx, ty, tz) = parse_vec3_token(to_raw)
+            if is_bad_triplet(fx, fy, fz) or is_bad_triplet(tx, ty, tz):
+                return line_error(line_no, "capsule from/to must be x,y,z numbers")
+            dx: float64 = tx - fx
+            dy: float64 = ty - fy
+            dz: float64 = tz - fz
+            length: float64 = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if length < 1.0e-9:
+                return line_error(line_no, "capsule from and to must be different")
+            m4: MeshData = make_capsule_y(radius4, length + 2.0 * radius4, segs4, caps4)
+            basis: Xform = make_basis_xform(dx, dy, dz, (fx + tx) * 0.5, (fy + ty) * 0.5, (fz + tz) * 0.5)
+            _: int = transform_mesh_in_place(m4, basis)
+            idn: Xform = Xform()
+            if builder_add_mesh(b, mat_idx, idn, m4) == 0:
+                return line_error(line_no, "failed to add capsule")
+            return 1
+        if has_kv(keys, vals, "height") == false:
+            return line_error(line_no, "capsule requires either height=<total> or from/to points")
+        height: float64 = kv_float_or(keys, vals, "height", 0.0)
+        if height <= 0.0 or height + 1.0e-9 < 2.0 * radius4:
+            return line_error(line_no, "capsule height is total tip-to-tip height and must be >= 2*radius")
+        m5: MeshData = make_capsule_y(radius4, height, segs4, caps4)
+        if builder_add_mesh(b, mat_idx, xf, m5) == 0:
+            return line_error(line_no, "failed to add capsule")
+        return 1
+
+    if str.eq(typ, "cylinder") != 0:
+        allowed5: list[str] = ["name", "material", "at", "rotate", "radius", "radius_top", "height", "segments", "capped"]
+        if check_allowed(line_no, keys, allowed5) == 0:
+            return 0
+        rb: float64 = kv_float_or(keys, vals, "radius", 0.0)
+        rt: float64 = kv_float_or(keys, vals, "radius_top", rb)
+        height5: float64 = kv_float_or(keys, vals, "height", 0.0)
+        if rb <= 0.0 or rt < 0.0 or height5 <= 0.0:
+            return line_error(line_no, "cylinder requires radius > 0, radius_top >= 0 and height > 0")
+        segs5: int = kv_int_or(keys, vals, "segments", 32)
+        if segs5 < 3 or segs5 > 256:
+            return line_error(line_no, "cylinder segments must be 3..256")
+        capped_s: str = kv_text_or(keys, vals, "capped", "true")
+        capped: bool = true
+        if str.eq(capped_s, "false") != 0:
+            capped = false
+        else:
+            if str.eq(capped_s, "true") == 0:
+                return line_error(line_no, "capped must be true or false")
+        m6: MeshData = make_cylinder(rb, rt, height5, segs5, capped)
+        if builder_add_mesh(b, mat_idx, xf, m6) == 0:
+            return line_error(line_no, "failed to add cylinder")
+        return 1
+
+    if str.eq(typ, "cone") != 0:
+        allowed6: list[str] = ["name", "material", "at", "rotate", "radius", "height", "segments", "capped"]
+        if check_allowed(line_no, keys, allowed6) == 0:
+            return 0
+        rb6: float64 = kv_float_or(keys, vals, "radius", 0.0)
+        height6: float64 = kv_float_or(keys, vals, "height", 0.0)
+        if rb6 <= 0.0 or height6 <= 0.0:
+            return line_error(line_no, "cone requires radius > 0 and height > 0")
+        segs6: int = kv_int_or(keys, vals, "segments", 32)
+        if segs6 < 3 or segs6 > 256:
+            return line_error(line_no, "cone segments must be 3..256")
+        capped_s6: str = kv_text_or(keys, vals, "capped", "true")
+        capped6: bool = true
+        if str.eq(capped_s6, "false") != 0:
+            capped6 = false
+        else:
+            if str.eq(capped_s6, "true") == 0:
+                return line_error(line_no, "capped must be true or false")
+        m7: MeshData = make_cylinder(rb6, 0.0, height6, segs6, capped6)
+        if builder_add_mesh(b, mat_idx, xf, m7) == 0:
+            return line_error(line_no, "failed to add cone")
+        return 1
+
+    if str.eq(typ, "torus") != 0:
+        allowed7: list[str] = ["name", "material", "at", "rotate", "major_radius", "minor_radius", "major_segments", "minor_segments"]
+        if check_allowed(line_no, keys, allowed7) == 0:
+            return 0
+        major: float64 = kv_float_or(keys, vals, "major_radius", 0.0)
+        minor: float64 = kv_float_or(keys, vals, "minor_radius", 0.0)
+        if major <= 0.0 or minor <= 0.0 or minor >= major:
+            return line_error(line_no, "torus requires 0 < minor_radius < major_radius")
+        majs: int = kv_int_or(keys, vals, "major_segments", 64)
+        mins: int = kv_int_or(keys, vals, "minor_segments", 24)
+        if majs < 6 or majs > 256 or mins < 3 or mins > 128:
+            return line_error(line_no, "torus major_segments must be 6..256 and minor_segments 3..128")
+        m8: MeshData = make_torus(major, minor, majs, mins)
+        if builder_add_mesh(b, mat_idx, xf, m8) == 0:
+            return line_error(line_no, "failed to add torus")
+        return 1
+
+    if str.eq(typ, "tube") != 0:
+        allowed8: list[str] = ["name", "material", "at", "rotate", "points", "radii", "segments", "capped"]
+        if check_allowed(line_no, keys, allowed8) == 0:
+            return 0
+        if has_kv(keys, vals, "points") == false or has_kv(keys, vals, "radii") == false:
+            return line_error(line_no, "tube requires points=x,y,z;x,y,z;... and radii=r1,r2,...")
+        pts_raw: str = kv_text_or(keys, vals, "points", "")
+        points: list[float64] = parse_points_token(pts_raw)
+        if len(points) < 6:
+            return line_error(line_no, "tube points must contain at least two x,y,z triplets separated by ';'")
+        rad_raw: str = kv_text_or(keys, vals, "radii", "")
+        rp2: list[str] = str.split(rad_raw, ",")
+        count2: int = len(points) / 3
+        if len(rp2) != count2:
+            return line_error(line_no, "tube requires one radius per point")
+        radii2: list[float64] = []
+        k2: int = 0
+        while k2 < count2:
+            if is_float_token(rp2[k2]) == false:
+                return line_error(line_no, "tube radii must be numbers")
+            rv: float64 = __str_to_float64(rp2[k2])
+            if rv <= 0.0:
+                return line_error(line_no, "tube radii must all be > 0")
+            append(radii2, rv)
+            k2 = k2 + 1
+        segs8: int = kv_int_or(keys, vals, "segments", 24)
+        if segs8 < 6 or segs8 > 128:
+            return line_error(line_no, "tube segments must be 6..128")
+        capped_s8: str = kv_text_or(keys, vals, "capped", "true")
+        capped8: bool = true
+        if str.eq(capped_s8, "false") != 0:
+            capped8 = false
+        else:
+            if str.eq(capped_s8, "true") == 0:
+                return line_error(line_no, "capped must be true or false")
+        m9: MeshData = make_tube(points, radii2, segs8, capped8)
+        if builder_add_mesh(b, mat_idx, xf, m9) == 0:
+            return line_error(line_no, "failed to add tube")
+        return 1
+
+    return line_error(line_no, "unknown shape type '" + owned_copy(typ) + "'")
+
+
+def apply_line(ref b: Builder, ref raw_line: str, line_no: int) -> int:
+    line: str = str.trim(raw_line)
+    if str.len(line) == 0:
+        return 1
+    if __char_at(line, 0) == 35:
+        return 1
+    tokens: list[str] = split_ws(line)
+    if len(tokens) == 0:
+        return 1
+    typ: str = owned_copy(tokens[0])
+    keys: list[str] = []
+    vals: list[str] = []
+    k: int = 1
+    while k < len(tokens):
+        eq: int = str.index_of(tokens[k], "=")
+        if eq <= 0:
+            return line_error(line_no, "expected key=value tokens after the record type")
+        append(keys, str.slice(tokens[k], 0, eq))
+        append(vals, str.slice(tokens[k], eq + 1, str.len(tokens[k])))
+        k = k + 1
+
+    if str.eq(typ, "scene") != 0:
+        allowed: list[str] = ["name"]
+        if check_allowed(line_no, keys, allowed) == 0:
+            return 0
+        sname: str = kv_text_or(keys, vals, "name", "")
+        if str.len(sname) == 0:
+            return line_error(line_no, "scene requires name=<name>")
+        b.scene_name = sname
+        return 1
+    if str.eq(typ, "material") != 0:
+        return parse_material_line(b, keys, vals, line_no)
+    return parse_shape_line(b, typ, keys, vals, line_no)
+
+
+def parse_recipe(ref b: Builder, ref text: str) -> int:
+    lines: list[str] = str.split(text, "\n")
+    i: int = 0
+    while i < len(lines):
+        ok: int = apply_line(b, lines[i], i + 1)
+        if ok == 0:
+            return 0
+        i = i + 1
+    if b.part_count == 0:
+        _: int = io.write_stderr("a4d: error: recipe contains no shapes\n")
+        return 0
+    return 1
+
+
+# ---------------------------------------------------------------------------
+# String, number, file and stats helpers
+
+
+def json_quote(ref s: str) -> str:
+    parts: list[str] = []
+    append(parts, "\"")
+    n: int = str.len(s)
+    i: int = 0
+    while i < n:
+        ch: int = __char_at(s, i)
+        if ch == 34:
+            append(parts, "\\\"")
+        else:
+            if ch == 92:
+                append(parts, "\\\\")
+            else:
+                if ch == 10:
+                    append(parts, "\\n")
+                else:
+                    if ch == 13:
+                        append(parts, "\\r")
+                    else:
+                        if ch == 9:
+                            append(parts, "\\t")
+                        else:
+                            append(parts, __chr(ch))
+        i = i + 1
+    append(parts, "\"")
+    return str.join(parts, "")
+
+
+def si(n: int) -> str:
+    return str.from_int(n)
+
+
+def sf(x: float64) -> str:
+    return str.from_float64(x)
+
+
+def str_to_bytes(ref s: str) -> list[byte]:
+    out: list[byte] = []
+    n: int = str.len(s)
+    i: int = 0
+    while i < n:
+        append(out, byte(__char_at(s, i)))
+        i = i + 1
+    return out
+
+
+def write_byte_file(ref path: str, ref data: list[byte]) -> int:
+    f: file.File = file.open(path, "wb")
+    if f.handle == int64(0):
+        return 0
+    written: int = file.write_bytes(f, data)
+    _: int = file.close(f)
+    if written != len(data):
+        return 0
+    return 1
+
+
+def write_text_file(ref path: str, ref text: str) -> int:
+    f: file.File = file.open(path, "wb")
+    if f.handle == int64(0):
+        return 0
+    written: int = file.write(f, text)
+    _: int = file.close(f)
+    if written != str.len(text):
+        return 0
+    return 1
+
+
+def write_lines_file(ref path: str, ref lines: list[str]) -> int:
+    f: file.File = file.open(path, "wb")
+    if f.handle == int64(0):
+        return 0
+    total: int = 0
+    i: int = 0
+    newline: str = "\n"
+    while i < len(lines):
+        total = total + file.write(f, lines[i])
+        total = total + file.write(f, newline)
+        i = i + 1
+    _: int = file.close(f)
+    if int64(total) != fs.stat_size(path):
+        return 0
+    return 1
+
+
+def base_name_of(ref p: str) -> str:
+    a: int = str.last_index_of(p, "\\")
+    b: int = str.last_index_of(p, "/")
+    cut: int = a
+    if b > cut:
+        cut = b
+    if cut < 0:
+        return owned_copy(p)
+    return str.slice(p, cut + 1, str.len(p))
+
+
+def replace_extension(ref p: str, ref new_ext: str) -> str:
+    a: int = str.last_index_of(p, "\\")
+    b: int = str.last_index_of(p, "/")
+    sep: int = a
+    if b > sep:
+        sep = b
+    dot: int = str.last_index_of(p, ".")
+    if dot > sep:
+        stem: str = str.slice(p, 0, dot)
+        ext_copy: str = owned_copy(new_ext)
+        return stem + ext_copy
+    base_copy: str = owned_copy(p)
+    ext_copy2: str = owned_copy(new_ext)
+    return base_copy + ext_copy2
+
+
+def format_from_path(ref p: str) -> str:
+    a: int = str.last_index_of(p, "\\")
+    b: int = str.last_index_of(p, "/")
+    sep: int = a
+    if b > sep:
+        sep = b
+    dot: int = str.last_index_of(p, ".")
+    if dot <= sep:
+        return ""
+    ext: str = str.slice(p, dot + 1, str.len(p))
+    return str.to_lower(ext)
+
+
+def srgb_to_linear(c: float64) -> float64:
+    if c <= 0.04045:
+        return c / 12.92
+    return math.powf((c + 0.055) / 1.055, 2.4)
+
+
+def builder_vertex_count(ref b: Builder) -> int:
+    return len(b.positions) / 3
+
+
+def builder_triangle_count(ref b: Builder) -> int:
+    return len(b.indices) / 3
+
+
+def builder_material_used(ref b: Builder, material_index: int) -> bool:
+    i: int = 0
+    while i < len(b.tri_material):
+        if b.tri_material[i] == material_index:
+            return true
+        i = i + 1
+    return false
+
+
+def builder_used_materials(ref b: Builder) -> int:
+    used: int = 0
+    i: int = 0
+    while i < len(b.materials):
+        if builder_material_used(b, i):
+            used = used + 1
+        i = i + 1
+    return used
+
+
+def builder_min_x(ref b: Builder) -> float64:
+    best: float64 = 1.0e30
+    i: int = 0
+    while i < len(b.positions):
+        if b.positions[i] < best:
+            best = b.positions[i]
+        i = i + 3
+    return best
+
+
+def builder_min_y(ref b: Builder) -> float64:
+    best: float64 = 1.0e30
+    i: int = 1
+    while i < len(b.positions):
+        if b.positions[i] < best:
+            best = b.positions[i]
+        i = i + 3
+    return best
+
+
+def builder_min_z(ref b: Builder) -> float64:
+    best: float64 = 1.0e30
+    i: int = 2
+    while i < len(b.positions):
+        if b.positions[i] < best:
+            best = b.positions[i]
+        i = i + 3
+    return best
+
+
+def builder_max_x(ref b: Builder) -> float64:
+    best: float64 = -1.0e30
+    i: int = 0
+    while i < len(b.positions):
+        if b.positions[i] > best:
+            best = b.positions[i]
+        i = i + 3
+    return best
+
+
+def builder_max_y(ref b: Builder) -> float64:
+    best: float64 = -1.0e30
+    i: int = 1
+    while i < len(b.positions):
+        if b.positions[i] > best:
+            best = b.positions[i]
+        i = i + 3
+    return best
+
+
+def builder_max_z(ref b: Builder) -> float64:
+    best: float64 = -1.0e30
+    i: int = 2
+    while i < len(b.positions):
+        if b.positions[i] > best:
+            best = b.positions[i]
+        i = i + 3
+    return best
+
+
+# ---------------------------------------------------------------------------
+# glTF 2.0 / GLB exporter
+
+
+def gltf_core(ref b: Builder, ref uri_name: str) -> GltfCore:
+    binary: list[byte] = []
+    views: list[str] = []
+    accessors: list[str] = []
+    prims: list[str] = []
+    mats: list[str] = []
+    i: int = 0
+    while i < len(b.materials):
+        lr: float64 = srgb_to_linear(b.materials[i].r)
+        lg: float64 = srgb_to_linear(b.materials[i].g)
+        lb: float64 = srgb_to_linear(b.materials[i].b)
+        item: str = "{\"name\":" + json_quote(b.materials[i].name) + ",\"pbrMetallicRoughness\":{\"baseColorFactor\":[" + sf(lr) + "," + sf(lg) + "," + sf(lb) + ",1.0],\"metallicFactor\":" + sf(b.materials[i].metallic) + ",\"roughnessFactor\":" + sf(b.materials[i].roughness) + "}"
+        if b.materials[i].er > 0.0 or b.materials[i].eg > 0.0 or b.materials[i].eb > 0.0:
+            item_step: str = item + ",\"emissiveFactor\":[" + sf(srgb_to_linear(b.materials[i].er)) + "," + sf(srgb_to_linear(b.materials[i].eg)) + "," + sf(srgb_to_linear(b.materials[i].eb)) + "]"
+            item = item_step
+        item_end: str = item + "}"
+        append(mats, item_end)
+        i = i + 1
+
+    nv: int = len(b.positions) / 3
+    used: int = 0
+    i = 0
+    while i < len(b.materials):
+        if builder_material_used(b, i):
+            used = used + 1
+            remap: list[int] = []
+            k: int = 0
+            while k < nv:
+                append(remap, -1)
+                k = k + 1
+            local_p: list[float64] = []
+            local_n: list[float64] = []
+            local_i: list[int] = []
+            local_count: int = 0
+            k = 0
+            while k < nv:
+                if b.vert_material[k] == i:
+                    remap[k] = local_count
+                    local_count = local_count + 1
+                    src: int = k * 3
+                    append(local_p, b.positions[src])
+                    append(local_p, b.positions[src + 1])
+                    append(local_p, b.positions[src + 2])
+                    append(local_n, b.normals[src])
+                    append(local_n, b.normals[src + 1])
+                    append(local_n, b.normals[src + 2])
+                k = k + 1
+            k = 0
+            while k < len(b.indices):
+                tri: int = k / 3
+                if b.tri_material[tri] == i:
+                    append(local_i, remap[b.indices[k]])
+                    append(local_i, remap[b.indices[k + 1]])
+                    append(local_i, remap[b.indices[k + 2]])
+                k = k + 3
+
+            lminx: float64 = 1.0e30
+            lminy: float64 = 1.0e30
+            lminz: float64 = 1.0e30
+            lmaxx: float64 = -1.0e30
+            lmaxy: float64 = -1.0e30
+            lmaxz: float64 = -1.0e30
+            k = 0
+            while k < len(local_p):
+                if local_p[k] < lminx:
+                    lminx = local_p[k]
+                if local_p[k] > lmaxx:
+                    lmaxx = local_p[k]
+                if local_p[k + 1] < lminy:
+                    lminy = local_p[k + 1]
+                if local_p[k + 1] > lmaxy:
+                    lmaxy = local_p[k + 1]
+                if local_p[k + 2] < lminz:
+                    lminz = local_p[k + 2]
+                if local_p[k + 2] > lmaxz:
+                    lmaxz = local_p[k + 2]
+                k = k + 3
+
+            while len(binary) % 4 != 0:
+                append(binary, byte(0))
+            pos_off: int = len(binary)
+            k = 0
+            while k < len(local_p):
+                _: int = struct.append_float(binary, "f", local_p[k])
+                k = k + 1
+            pos_len: int = len(binary) - pos_off
+            pos_view: int = len(views)
+            append(views, "{\"buffer\":0,\"byteOffset\":" + si(pos_off) + ",\"byteLength\":" + si(pos_len) + ",\"target\":34962}")
+            pos_acc: int = len(accessors)
+            append(accessors, "{\"bufferView\":" + si(pos_view) + ",\"componentType\":5126,\"count\":" + si(local_count) + ",\"type\":\"VEC3\",\"min\":[" + sf(lminx) + "," + sf(lminy) + "," + sf(lminz) + "],\"max\":[" + sf(lmaxx) + "," + sf(lmaxy) + "," + sf(lmaxz) + "]}")
+
+            while len(binary) % 4 != 0:
+                append(binary, byte(0))
+            nrm_off: int = len(binary)
+            k = 0
+            while k < len(local_n):
+                _: int = struct.append_float(binary, "f", local_n[k])
+                k = k + 1
+            nrm_len: int = len(binary) - nrm_off
+            nrm_view: int = len(views)
+            append(views, "{\"buffer\":0,\"byteOffset\":" + si(nrm_off) + ",\"byteLength\":" + si(nrm_len) + ",\"target\":34962}")
+            nrm_acc: int = len(accessors)
+            append(accessors, "{\"bufferView\":" + si(nrm_view) + ",\"componentType\":5126,\"count\":" + si(local_count) + ",\"type\":\"VEC3\"}")
+
+            while len(binary) % 4 != 0:
+                append(binary, byte(0))
+            idx_off: int = len(binary)
+            k = 0
+            while k < len(local_i):
+                _: int = struct.append_int(binary, "I", int64(local_i[k]))
+                k = k + 1
+            idx_len: int = len(binary) - idx_off
+            idx_view: int = len(views)
+            append(views, "{\"buffer\":0,\"byteOffset\":" + si(idx_off) + ",\"byteLength\":" + si(idx_len) + ",\"target\":34963}")
+            idx_acc: int = len(accessors)
+            append(accessors, "{\"bufferView\":" + si(idx_view) + ",\"componentType\":5125,\"count\":" + si(len(local_i)) + ",\"type\":\"SCALAR\"}")
+
+            append(prims, "{\"attributes\":{\"POSITION\":" + si(pos_acc) + ",\"NORMAL\":" + si(nrm_acc) + "},\"indices\":" + si(idx_acc) + ",\"material\":" + si(i) + ",\"mode\":4}")
+        i = i + 1
+
+    if used == 0:
+        return GltfCore("", binary)
+    uri_part: str = ""
+    if str.len(uri_name) > 0:
+        uri_part = ",\"uri\":" + json_quote(uri_name)
+    q1: str = json_quote(b.scene_name)
+    q2: str = json_quote(b.scene_name)
+    q3: str = json_quote(b.scene_name)
+    text: str = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"a4d 1.0.0\"},\"scene\":0,\"scenes\":[{\"name\":" + q1 + ",\"nodes\":[0]}],\"nodes\":[{\"name\":" + q2 + ",\"mesh\":0}],\"meshes\":[{\"name\":" + q3 + ",\"primitives\":[" + str.join(prims, ",") + "]}],\"materials\":[" + str.join(mats, ",") + "],\"accessors\":[" + str.join(accessors, ",") + "],\"bufferViews\":[" + str.join(views, ",") + "],\"buffers\":[{\"byteLength\":" + si(len(binary)) + uri_part + "}]}"
+    return GltfCore(text, binary)
+
+
+def export_glb(ref b: Builder, ref path: str) -> int:
+    no_uri: str = owned_copy("")
+    core: GltfCore = gltf_core(b, no_uri)
+    if str.len(core.text) == 0:
+        return 0
+    jb: list[byte] = str_to_bytes(core.text)
+    while len(jb) % 4 != 0:
+        append(jb, byte(32))
+    while len(core.binary) % 4 != 0:
+        append(core.binary, byte(0))
+    total: int = 12 + 8 + len(jb) + 8 + len(core.binary)
+    out: list[byte] = []
+    _: int = struct.append_int(out, "I", int64(1179937895))
+    _: int = struct.append_int(out, "I", int64(2))
+    _: int = struct.append_int(out, "I", int64(total))
+    _: int = struct.append_int(out, "I", int64(len(jb)))
+    _: int = struct.append_int(out, "I", int64(1313821514))
+    _: int = struct.append_bytes(out, jb)
+    _: int = struct.append_int(out, "I", int64(len(core.binary)))
+    _: int = struct.append_int(out, "I", int64(5130562))
+    _: int = struct.append_bytes(out, core.binary)
+    return write_byte_file(path, out)
+
+
+def export_gltf(ref b: Builder, ref path: str) -> int:
+    bin_path: str = replace_extension(path, ".bin")
+    bin_name: str = base_name_of(bin_path)
+    core: GltfCore = gltf_core(b, bin_name)
+    if str.len(core.text) == 0:
+        return 0
+    if write_byte_file(bin_path, core.binary) == 0:
+        return 0
+    return write_text_file(path, core.text)
+
+
+# ---------------------------------------------------------------------------
+# PLY and OBJ exporters
+
+
+def ply_color_byte(x: float64) -> int:
+    v: int = int32(x * 255.0 + 0.5)
+    if v < 0:
+        return 0
+    if v > 255:
+        return 255
+    return v
+
+
+def export_ply(ref b: Builder, ref path: str) -> int:
+    total_v: int = builder_vertex_count(b)
+    total_f: int = builder_triangle_count(b)
+    header: list[str] = []
+    append(header, "ply")
+    append(header, "format binary_little_endian 1.0")
+    append(header, "comment Generated by a4d 1.0.0")
+    append(header, "comment right-handed, +Y up")
+    append(header, "element vertex " + si(total_v))
+    append(header, "property float x")
+    append(header, "property float y")
+    append(header, "property float z")
+    append(header, "property float nx")
+    append(header, "property float ny")
+    append(header, "property float nz")
+    append(header, "property uchar red")
+    append(header, "property uchar green")
+    append(header, "property uchar blue")
+    append(header, "property uchar alpha")
+    append(header, "element face " + si(total_f))
+    append(header, "property list uchar int vertex_indices")
+    append(header, "end_header")
+    head: str = str.join(header, "\n") + "\n"
+    out: list[byte] = str_to_bytes(head)
+    i: int = 0
+    while i < total_v:
+        k: int = i * 3
+        _: int = struct.append_float(out, "f", b.positions[k])
+        _: int = struct.append_float(out, "f", b.positions[k + 1])
+        _: int = struct.append_float(out, "f", b.positions[k + 2])
+        _: int = struct.append_float(out, "f", b.normals[k])
+        _: int = struct.append_float(out, "f", b.normals[k + 1])
+        _: int = struct.append_float(out, "f", b.normals[k + 2])
+        mi: int = b.vert_material[i]
+        append(out, byte(ply_color_byte(b.materials[mi].r)))
+        append(out, byte(ply_color_byte(b.materials[mi].g)))
+        append(out, byte(ply_color_byte(b.materials[mi].b)))
+        append(out, byte(255))
+        i = i + 1
+    i = 0
+    while i < len(b.indices):
+        append(out, byte(3))
+        _: int = struct.append_int(out, "I", int64(b.indices[i]))
+        _: int = struct.append_int(out, "I", int64(b.indices[i + 1]))
+        _: int = struct.append_int(out, "I", int64(b.indices[i + 2]))
+        i = i + 3
+    return write_byte_file(path, out)
+
+
+def export_obj(ref b: Builder, ref path: str) -> int:
+    mtl_path: str = replace_extension(path, ".mtl")
+    mtl_name: str = base_name_of(mtl_path)
+    lines: list[str] = []
+    append(lines, "# Generated by a4d 1.0.0")
+    append(lines, "mtllib " + mtl_name)
+    nv: int = builder_vertex_count(b)
+    i: int = 0
+    while i < nv:
+        k: int = i * 3
+        append(lines, "v " + sf(b.positions[k]) + " " + sf(b.positions[k + 1]) + " " + sf(b.positions[k + 2]))
+        i = i + 1
+    i = 0
+    while i < nv:
+        k = i * 3
+        append(lines, "vn " + sf(b.normals[k]) + " " + sf(b.normals[k + 1]) + " " + sf(b.normals[k + 2]))
+        i = i + 1
+    mi: int = 0
+    while mi < len(b.materials):
+        if builder_material_used(b, mi):
+            append(lines, "o " + b.materials[mi].name)
+            append(lines, "usemtl " + b.materials[mi].name)
+            i = 0
+            while i < len(b.indices):
+                tri: int = i / 3
+                if b.tri_material[tri] == mi:
+                    ia: int = b.indices[i] + 1
+                    ib: int = b.indices[i + 1] + 1
+                    ic: int = b.indices[i + 2] + 1
+                    append(lines, "f " + si(ia) + "//" + si(ia) + " " + si(ib) + "//" + si(ib) + " " + si(ic) + "//" + si(ic))
+                i = i + 3
+            append(lines, "")
+        mi = mi + 1
+    mtl: list[str] = ["# Material library generated by a4d 1.0.0", ""]
+    mi = 0
+    while mi < len(b.materials):
+        if builder_material_used(b, mi):
+            spec: float64 = 0.04 + (1.0 - b.materials[mi].roughness) * 0.30
+            shin: float64 = 1.0 + (1.0 - b.materials[mi].roughness) * (1.0 - b.materials[mi].roughness) * 900.0
+            append(mtl, "newmtl " + b.materials[mi].name)
+            append(mtl, "Ka 0.18 0.18 0.18")
+            append(mtl, "Kd " + sf(b.materials[mi].r) + " " + sf(b.materials[mi].g) + " " + sf(b.materials[mi].b))
+            append(mtl, "Ks " + sf(spec) + " " + sf(spec) + " " + sf(spec))
+            append(mtl, "Ns " + sf(shin))
+            append(mtl, "d 1.0")
+            append(mtl, "illum 2")
+            if b.materials[mi].er > 0.0 or b.materials[mi].eg > 0.0 or b.materials[mi].eb > 0.0:
+                append(mtl, "Ke " + sf(b.materials[mi].er) + " " + sf(b.materials[mi].eg) + " " + sf(b.materials[mi].eb))
+            append(mtl, "")
+        mi = mi + 1
+    if write_lines_file(path, lines) == 0:
+        return 0
+    if write_lines_file(mtl_path, mtl) == 0:
+        return 0
+    return 1
+
+
+def export_model(ref b: Builder, ref fmt: str, ref path: str) -> int:
+    if str.eq(fmt, "glb") != 0:
+        return export_glb(b, path)
+    if str.eq(fmt, "gltf") != 0:
+        return export_gltf(b, path)
+    if str.eq(fmt, "ply") != 0:
+        return export_ply(b, path)
+    if str.eq(fmt, "obj") != 0:
+        return export_obj(b, path)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Command line interface
+
+
+def print_usage() -> int:
+    print("a4d 1.0.0 - Agent-friendly procedural 3D modeling, written in Magic")
+    print("")
+    print("Usage:")
+    print("  a4d help | --help")
+    print("  a4d version | --version")
+    print("  a4d schema")
+    print("  a4d validate recipe.a4d")
+    print("  a4d build recipe.a4d -o model.glb [--format glb|gltf|ply|obj] [--report report.json]")
+    print("")
+    print("Outputs: GLB (default), self-contained glTF, binary PLY with vertex colors, OBJ + MTL sidecar.")
+    print("Coordinates: right-handed, +Y up, +Z front. Lengths are scene units (meters by convention).")
+    print("Exit codes: 0 success, 1 output I/O failure, 2 invalid recipe/usage.")
+    return 0
+
+
+def print_schema() -> int:
+    print("A4D RECIPE v1 - line-oriented, key=value recipe (UTF-8, one record per line)")
+    print("Comments: a line whose first non-space character is #. No inline comments.")
+    print("Tokens: whitespace separated; values use commas without spaces.")
+    print("")
+    print("scene name=<Name>")
+    print("material name=<name> color=#RRGGBB [roughness=0.75] [metallic=0.0] [emissive=#RRGGBB]")
+    print("")
+    print("ellipsoid name=<n> radii=rx,ry,rz [at=x,y,z] [rotate=rx,ry,rz] [material=<m>] [segments=48] [rings=24]")
+    print("sphere    name=<n> radius=r [at=x,y,z] [rotate=rx,ry,rz] [material=<m>] [segments=48] [rings=24]")
+    print("box       name=<n> size=sx,sy,sz [at=x,y,z] [rotate=rx,ry,rz] [material=<m>]")
+    print("capsule   name=<n> from=x,y,z to=x,y,z radius=r [material=<m>] [segments=32] [cap_rings=8]")
+    print("capsule   name=<n> radius=r height=total [at=x,y,z] [rotate=rx,ry,rz] [material=<m>] [segments=32] [cap_rings=8]")
+    print("cylinder  name=<n> radius=rb height=h [radius_top=rt] [at=x,y,z] [rotate=rx,ry,rz] [material=<m>] [segments=32] [capped=true]")
+    print("cone      name=<n> radius=rb height=h [at=x,y,z] [rotate=rx,ry,rz] [material=<m>] [segments=32] [capped=true]")
+    print("torus     name=<n> major_radius=R minor_radius=r [at=x,y,z] [rotate=rx,ry,rz] [material=<m>] [major_segments=64] [minor_segments=24]")
+    print("")
+    print("Notes:")
+    print("  - rotate is Euler XYZ in degrees, applied X then Y then Z (R = Rz*Ry*Rx).")
+    print("  - Capsule from/to points are already positioned: omit at and rotate on that record.")
+    print("  - Capsule height is total tip-to-tip length and must be >= 2*radius.")
+    print("  - Materials must be defined before use. default material always exists.")
+    print("  - Names/material names should use [A-Za-z0-9_.-].")
+    return 0
+
+
+def stats_json(ref b: Builder) -> str:
+    parts: list[str] = []
+    append(parts, "{\"objects\":" + si(b.part_count))
+    append(parts, ",\"vertices\":" + si(builder_vertex_count(b)))
+    append(parts, ",\"triangles\":" + si(builder_triangle_count(b)))
+    append(parts, ",\"materials\":" + si(builder_used_materials(b)))
+    append(parts, ",\"bounds_min\":[" + sf(builder_min_x(b)) + "," + sf(builder_min_y(b)) + "," + sf(builder_min_z(b)) + "]")
+    append(parts, ",\"bounds_max\":[" + sf(builder_max_x(b)) + "," + sf(builder_max_y(b)) + "," + sf(builder_max_z(b)) + "]}")
+    return str.join(parts, "")
+
+
+def cmd_validate(ref argv: list[str]) -> int:
+    if len(argv) < 3:
+        _: int = io.write_stderr("a4d: error: validate requires a recipe path\n")
+        return 2
+    if str.eq(argv[2], "--help") != 0 or str.eq(argv[2], "-h") != 0:
+        _: int = print_usage()
+        return 0
+    recipe_path: str = owned_copy(argv[2])
+    f: file.File = file.open(recipe_path, "rb")
+    if f.handle == int64(0):
+        _: int = io.write_stderr("a4d: error: cannot open recipe file: " + owned_copy(recipe_path) + "\n")
+        return 2
+    recipe_text: str = file.read_all(f)
+    _: int = file.close(f)
+    b: Builder = Builder()
+    if parse_recipe(b, recipe_text) == 0:
+        return 2
+    report: str = "{\"ok\":true,\"generator\":\"a4d 1.0.0\",\"scene\":" + json_quote(b.scene_name) + ",\"stats\":" + stats_json(b) + "}"
+    print(report)
+    return 0
+
+
+def cmd_build(ref argv: list[str]) -> int:
+    recipe_path: str = owned_copy("")
+    out_path: str = owned_copy("")
+    fmt: str = owned_copy("")
+    report_path: str = owned_copy("")
+    i: int = 2
+    while i < len(argv):
+        if str.eq(argv[i], "--help") != 0 or str.eq(argv[i], "-h") != 0:
+            _: int = print_usage()
+            return 0
+        if str.eq(argv[i], "-o") != 0 or str.eq(argv[i], "--output") != 0:
+            i = i + 1
+            if i >= len(argv):
+                _: int = io.write_stderr("a4d: error: -o requires a path\n")
+                return 2
+            out_path = owned_copy(argv[i])
+        else:
+            if str.eq(argv[i], "--format") != 0:
+                i = i + 1
+                if i >= len(argv):
+                    _: int = io.write_stderr("a4d: error: --format requires glb, gltf, ply or obj\n")
+                    return 2
+                fmt = str.to_lower(owned_copy(argv[i]))
+            else:
+                if str.eq(argv[i], "--report") != 0:
+                    i = i + 1
+                    if i >= len(argv):
+                        _: int = io.write_stderr("a4d: error: --report requires a path\n")
+                        return 2
+                    report_path = owned_copy(argv[i])
+                else:
+                    if str.starts_with(argv[i], "-"):
+                        _: int = io.write_stderr("a4d: error: unknown option '" + owned_copy(argv[i]) + "'\n")
+                        return 2
+                    if str.len(recipe_path) == 0:
+                        recipe_path = owned_copy(argv[i])
+                    else:
+                        _: int = io.write_stderr("a4d: error: only one recipe path is accepted\n")
+                        return 2
+        i = i + 1
+
+    if str.len(recipe_path) == 0:
+        _: int = io.write_stderr("a4d: error: build requires a recipe path\n")
+        return 2
+    if str.len(fmt) == 0:
+        if str.len(out_path) == 0:
+            fmt = owned_copy("glb")
+        else:
+            fmt = format_from_path(out_path)
+            if str.len(fmt) == 0:
+                _: int = io.write_stderr("a4d: error: cannot infer format from output path; pass --format\n")
+                return 2
+    if str.eq(fmt, "glb") == 0 and str.eq(fmt, "gltf") == 0 and str.eq(fmt, "ply") == 0 and str.eq(fmt, "obj") == 0:
+        _: int = io.write_stderr("a4d: error: unsupported format '" + owned_copy(fmt) + "'; use glb, gltf, ply or obj\n")
+        return 2
+    if str.len(out_path) == 0:
+        out_path = replace_extension(recipe_path, "." + owned_copy(fmt))
+
+    f: file.File = file.open(recipe_path, "rb")
+    if f.handle == int64(0):
+        _: int = io.write_stderr("a4d: error: cannot open recipe file: " + owned_copy(recipe_path) + "\n")
+        return 2
+    recipe_text: str = file.read_all(f)
+    _: int = file.close(f)
+    b: Builder = Builder()
+    if parse_recipe(b, recipe_text) == 0:
+        return 2
+    if export_model(b, fmt, out_path) == 0:
+        _: int = io.write_stderr("a4d: error: failed to write output '" + owned_copy(out_path) + "'\n")
+        return 1
+
+    size64: int64 = fs.stat_size(out_path)
+    sidecar_text: str = owned_copy("\"\"")
+    sidecar_path: str = owned_copy("")
+    if str.eq(fmt, "obj") != 0:
+        sidecar_path = replace_extension(out_path, ".mtl")
+        sidecar_text = json_quote(sidecar_path)
+    else:
+        if str.eq(fmt, "gltf") != 0:
+            sidecar_path = replace_extension(out_path, ".bin")
+            sidecar_text = json_quote(sidecar_path)
+    rparts: list[str] = []
+    append(rparts, "{\"ok\":true,\"generator\":\"a4d 1.0.0\",\"scene\":")
+    append(rparts, json_quote(b.scene_name))
+    append(rparts, ",\"format\":")
+    append(rparts, json_quote(fmt))
+    append(rparts, ",\"output\":")
+    append(rparts, json_quote(out_path))
+    append(rparts, ",\"bytes\":" + str.from_int64(size64))
+    append(rparts, ",\"sidecar\":" + sidecar_text)
+    append(rparts, ",\"stats\":" + stats_json(b) + "}")
+    report: str = str.join(rparts, "")
+    if str.len(report_path) > 0:
+        if write_text_file(report_path, report) == 0:
+            _: int = io.write_stderr("a4d: error: failed to write report '" + owned_copy(report_path) + "'\n")
+            return 1
+    print(report)
+    return 0
+
+
+def main() -> int:
+    argv: list[str] = sys.argv()
+    if len(argv) < 2:
+        _: int = print_usage()
+        return 2
+    cmd: str = owned_copy(argv[1])
+    if str.eq(cmd, "help") != 0 or str.eq(cmd, "--help") != 0 or str.eq(cmd, "-h") != 0:
+        return print_usage()
+    if str.eq(cmd, "version") != 0 or str.eq(cmd, "--version") != 0 or str.eq(cmd, "-V") != 0:
+        print("a4d 1.0.0")
+        return 0
+    if str.eq(cmd, "schema") != 0:
+        return print_schema()
+    if str.eq(cmd, "validate") != 0 or str.eq(cmd, "info") != 0:
+        return cmd_validate(argv)
+    if str.eq(cmd, "build") != 0 or str.eq(cmd, "run") != 0:
+        return cmd_build(argv)
+    _: int = io.write_stderr("a4d: error: unknown command '" + owned_copy(cmd) + "'; run a4d --help\n")
+    return 2

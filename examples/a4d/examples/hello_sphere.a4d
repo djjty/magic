@@ -1,0 +1,10 @@
+# Minimal a4d recipe: a coral sphere on a stone tile with a golden ring.
+scene name=HelloSphere
+
+material name=coral color=#E8896B roughness=0.55 metallic=0.0
+material name=stone color=#D1C9BC roughness=0.82 metallic=0.0
+material name=gold color=#F1C75B roughness=0.35 metallic=1.0
+
+box name=tile size=2.2,0.1,2.2 at=0,-0.05,0 material=stone
+sphere name=ball radius=0.55 at=0,0.55,0 material=coral segments=48 rings=24
+torus name=ring major_radius=0.78 minor_radius=0.055 at=0,0.06,0 material=gold major_segments=72 minor_segments=20

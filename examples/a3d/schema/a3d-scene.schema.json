@@ -1,0 +1,649 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:a3d:scene:v1",
+  "title": "A3D Scene Recipe v1",
+  "description": "A compact procedural 3D scene for agents. Coordinates are right-handed, +Y up, +Z is the front; units are meters by convention. Primitives are independent closed meshes, so overlapping primitives is the intended way to compose forms. Use 'a3d validate recipe.json' for the authoritative validation messages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "root"
+  ],
+  "properties": {
+    "schema": {
+      "const": "a3d.scene.v1",
+      "description": "Always 'a3d.scene.v1'."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "default": "Untitled scene"
+    },
+    "description": {
+      "type": "string",
+      "description": "Optional human/agent notes about the scene."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Free-form notes for humans/agents; never interpreted by a3d."
+    },
+    "materials": {
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/material"
+      },
+      "default": {}
+    },
+    "root": {
+      "$ref": "#/$defs/node"
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "scale": {
+      "oneOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      ]
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Local affine transform T * Rz * Ry * Rx * S. 'rotate' is in degrees about X, Y, Z in that order (X first). Positive scale only. Transforms compose down a node's children.",
+      "properties": {
+        "translate": {
+          "$ref": "#/$defs/vec3",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rotate": {
+          "$ref": "#/$defs/vec3",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "description": "Euler degrees [rx, ry, rz], applied X, then Y, then Z."
+        },
+        "scale": {
+          "$ref": "#/$defs/scale",
+          "default": 1
+        }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+            },
+            {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 4,
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          ],
+          "description": "sRGB color: '#RRGGBB' / '#RRGGBBAA' or 3-4 numbers in 0..1.",
+          "default": "#d1c5b4"
+        },
+        "roughness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.75
+        },
+        "metallic": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0
+        },
+        "emissive": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          ],
+          "description": "sRGB emissive color, '#RRGGBB' or three numbers in 0..1.",
+          "default": "#000000"
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "mesh"
+          ]
+        },
+        {
+          "required": [
+            "children"
+          ]
+        }
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "transform": {
+          "$ref": "#/$defs/transform"
+        },
+        "mesh": {
+          "$ref": "#/$defs/shape"
+        },
+        "material": {
+          "type": "string",
+          "default": "default",
+          "description": "Name of a key in top-level 'materials'. Only valid with 'mesh'."
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "description": "Child nodes; their transforms are relative to this node."
+        }
+      }
+    },
+    "shape": {
+      "oneOf": [
+        {
+          "title": "UV sphere",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "radius"
+          ],
+          "properties": {
+            "type": {
+              "const": "sphere"
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "segments": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 256,
+              "default": 48,
+              "description": "Longitude segments. Higher = smoother, more triangles."
+            },
+            "rings": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 160,
+              "default": 24,
+              "description": "Latitude rings. Higher = smoother, more triangles."
+            }
+          }
+        },
+        {
+          "title": "Axis-aligned ellipsoid",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "radii"
+          ],
+          "properties": {
+            "type": {
+              "const": "ellipsoid"
+            },
+            "radii": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              ],
+              "items": false,
+              "description": "[rx, ry, rz] radii along world/local X, Y, Z."
+            },
+            "segments": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 256,
+              "default": 48,
+              "description": "Longitude segments. Higher = smoother, more triangles."
+            },
+            "rings": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 160,
+              "default": 24,
+              "description": "Latitude rings. Higher = smoother, more triangles."
+            }
+          }
+        },
+        {
+          "title": "Axis-aligned box",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "size"
+          ],
+          "properties": {
+            "type": {
+              "const": "box"
+            },
+            "size": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              ],
+              "items": false,
+              "description": "[sx, sy, sz] full side lengths."
+            }
+          }
+        },
+        {
+          "title": "Capsule (centered or between two points)",
+          "anyOf": [
+            {
+              "title": "Capsule from -> to",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "radius",
+                "from",
+                "to"
+              ],
+              "properties": {
+                "type": {
+                  "const": "capsule"
+                },
+                "radius": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "from": {
+                  "$ref": "#/$defs/vec3",
+                  "description": "Start point of the axis."
+                },
+                "to": {
+                  "$ref": "#/$defs/vec3",
+                  "description": "End point of the axis."
+                },
+                "segments": {
+                  "type": "integer",
+                  "minimum": 6,
+                  "maximum": 256,
+                  "default": 32,
+                  "description": "Longitude segments. Higher = smoother, more triangles."
+                },
+                "cap_rings": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 64,
+                  "default": 8
+                }
+              }
+            },
+            {
+              "title": "Centered capsule along an axis",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "radius",
+                "height"
+              ],
+              "properties": {
+                "type": {
+                  "const": "capsule"
+                },
+                "radius": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "height": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Total height from cap tip to cap tip; must be >= 2 * radius."
+                },
+                "axis": {
+                  "enum": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "default": "y"
+                },
+                "segments": {
+                  "type": "integer",
+                  "minimum": 6,
+                  "maximum": 256,
+                  "default": 32,
+                  "description": "Longitude segments. Higher = smoother, more triangles."
+                },
+                "cap_rings": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 64,
+                  "default": 8
+                }
+              }
+            }
+          ]
+        },
+        {
+          "title": "Cylinder or frustum (Y axis, centered at origin)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "radius",
+            "height"
+          ],
+          "properties": {
+            "type": {
+              "const": "cylinder"
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Bottom radius."
+            },
+            "radius_top": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Top radius. Omit for a straight cylinder."
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "segments": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 256,
+              "default": 32,
+              "description": "Longitude segments. Higher = smoother, more triangles."
+            },
+            "axis": {
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ],
+              "default": "y"
+            },
+            "capped": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        {
+          "title": "Cone (Y axis, centered at origin, apex at +Y)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "radius",
+            "height"
+          ],
+          "properties": {
+            "type": {
+              "const": "cone"
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "segments": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 256,
+              "default": 32,
+              "description": "Longitude segments. Higher = smoother, more triangles."
+            },
+            "axis": {
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ],
+              "default": "y"
+            },
+            "capped": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        {
+          "title": "Torus in the XZ plane",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "major_radius",
+            "minor_radius"
+          ],
+          "properties": {
+            "type": {
+              "const": "torus"
+            },
+            "major_radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minor_radius": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Must be smaller than major_radius."
+            },
+            "major_segments": {
+              "type": "integer",
+              "minimum": 6,
+              "maximum": 256,
+              "default": 64
+            },
+            "minor_segments": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 128,
+              "default": 24
+            },
+            "axis": {
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ],
+              "default": "y"
+            }
+          }
+        },
+        {
+          "title": "Raw indexed triangle mesh",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "vertices",
+            "triangles"
+          ],
+          "properties": {
+            "type": {
+              "const": "mesh"
+            },
+            "vertices": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 500000,
+              "items": {
+                "$ref": "#/$defs/vec3"
+              }
+            },
+            "triangles": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1000000,
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "items": false
+              },
+              "description": "Triangles as zero-based [i, j, k] vertex indices; CCW is outward."
+            },
+            "normals": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vec3"
+              },
+              "description": "Optional one normal per vertex. If omitted, smooth area-weighted normals are generated."
+            }
+          }
+        }
+      ]
+    }
+  },
+  "examples": [
+    {
+      "schema": "a3d.scene.v1",
+      "name": "Orange ball on a tile",
+      "materials": {
+        "orange": {
+          "color": "#f28b30",
+          "roughness": 0.55
+        }
+      },
+      "root": {
+        "name": "scene",
+        "children": [
+          {
+            "name": "floor",
+            "mesh": {
+              "type": "box",
+              "size": [
+                2,
+                0.1,
+                2
+              ]
+            },
+            "material": "default",
+            "transform": {
+              "translate": [
+                0,
+                -0.05,
+                0
+              ]
+            }
+          },
+          {
+            "name": "ball",
+            "mesh": {
+              "type": "sphere",
+              "radius": 0.5
+            },
+            "material": "orange",
+            "transform": {
+              "translate": [
+                0,
+                0.5,
+                0
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
