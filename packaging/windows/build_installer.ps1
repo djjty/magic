@@ -374,8 +374,16 @@ Write-Host ("  mingw64: {0:N1} MB after trimming C++/Fortran/gdb/32-bit/opt" -f 
 Write-Step '5/7 Compiling native launchers (magic.exe, mago.exe, magic-lsp.exe, magic-dap.exe)'
 $stageGcc = Join-Path $stageMingw 'bin\gcc.exe'
 $launcherSource = Join-Path $ScriptDir 'launcher.c'
+$launcherRc = Join-Path $ScriptDir 'launcher.rc'
+$launcherRes = Join-Path $StageDir '_launcher_res.o'
+$windres = Join-Path $MingwDir 'bin\windres.exe'
+$logoIco = Join-Path $ProjectRoot 'assets\magic-logo.ico'
+if (-not (Test-Path -LiteralPath $windres)) { throw "windres.exe not found under $MingwDir\bin" }
+if (-not (Test-Path -LiteralPath $logoIco)) { throw "Brand icon not found: $logoIco" }
+$resOut = Invoke-Native -FilePath $windres -ArgumentList @('-I', (Join-Path $ProjectRoot 'assets'), '-i', $launcherRc, '-o', $launcherRes) -Label 'launcher icon resource'
 $launcherExe = Join-Path $stageBin 'magic.exe'
-$compileOut = Invoke-Native -FilePath $stageGcc -ArgumentList @('-Os', '-s', '-static', '-Wall', '-Wextra', '-o', $launcherExe, $launcherSource) -Label 'launcher compile'
+$compileOut = Invoke-Native -FilePath $stageGcc -ArgumentList @('-Os', '-s', '-static', '-Wall', '-Wextra', '-o', $launcherExe, $launcherSource, $launcherRes) -Label 'launcher compile'
+Remove-Item -LiteralPath $launcherRes -Force -ErrorAction SilentlyContinue
 foreach ($name in @('mago', 'magic-lsp', 'magic-dap')) {
     Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $stageBin "$name.exe") -Force
 }
@@ -387,6 +395,7 @@ if (-not (Test-Path -LiteralPath $envHelperExe)) { throw 'magic-env.exe was not 
 Copy-Item -LiteralPath (Join-Path $ScriptDir 'runner.py') -Destination (Join-Path $StageDir 'runner.py') -Force
 Copy-Item -LiteralPath (Join-Path $ScriptDir 'installer_README_ZH.md') -Destination (Join-Path $StageDir 'README_ZH.md') -Force
 Copy-Item -LiteralPath (Join-Path $ScriptDir 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $StageDir 'THIRD_PARTY_NOTICES.md') -Force
+Copy-Item -LiteralPath $logoIco -Destination (Join-Path $StageDir 'magic.ico') -Force
 Copy-Item -LiteralPath (Join-Path $ProjectRoot 'LICENSE') -Destination (Join-Path $StageDir 'LICENSE') -Force
 Write-Utf8NoBom -Path (Join-Path $StageDir 'VERSION') -Text "$Version`n"
 Write-Host "  launcher size: $((Get-Item -LiteralPath $launcherExe).Length) bytes (static, no MinGW runtime DLL needed)"
@@ -398,13 +407,49 @@ $smoke = Join-Path $ScriptDir '_smoke'
 if (Test-Path -LiteralPath $smoke) { Remove-Tree -Path $smoke }
 New-Item -ItemType Directory -Force -Path (Join-Path $smoke 'work') | Out-Null
 $smokePath = "$env:SystemRoot\System32;$stageBin"
-$r = Invoke-SanitizedProcess -FileName (Join-Path $stageBin 'magic.exe') -ArgumentList @('--version') -WorkingDirectory (Join-Path $smoke 'work') -PathValue $smokePath -UserProfile (Join-Path $smoke 'home') -TempDir (Join-Path $smoke 'tmp') -TimeoutMs 120000
+Start-Sleep -Milliseconds 1200
+$r = $null
+for ($attempt = 1; $attempt -le 3; $attempt++) {
+    if (-not (Test-Path -LiteralPath $launcherExe)) {
+        Copy-Item -LiteralPath (Join-Path $stageBin 'mago.exe') -Destination $launcherExe -Force
+        Start-Sleep -Milliseconds 500
+    }
+    try {
+        $r = Invoke-SanitizedProcess -FileName (Join-Path $stageBin 'magic.exe') -ArgumentList @('--version') -WorkingDirectory (Join-Path $smoke 'work') -PathValue $smokePath -UserProfile (Join-Path $smoke 'home') -TempDir (Join-Path $smoke 'tmp') -TimeoutMs 120000
+    } catch {
+        $r = [pscustomobject]@{ ExitCode = -999; StdOut = ''; StdErr = $_.Exception.Message }
+    }
+    if ($r.ExitCode -eq 0 -and $r.StdOut.Trim() -eq "magic $Version") { break }
+    Start-Sleep -Milliseconds 800
+}
 if ($r.ExitCode -ne 0 -or $r.StdOut.Trim() -ne "magic $Version") {
     throw "Stage smoke test failed: magic --version exit=$($r.ExitCode) out='$($r.StdOut.Trim())' err='$($r.StdErr.Trim())'"
 }
-$r2 = Invoke-SanitizedProcess -FileName (Join-Path $stageBin 'mago.exe') -WorkingDirectory (Join-Path $smoke 'work') -PathValue $smokePath -UserProfile (Join-Path $smoke 'home') -TempDir (Join-Path $smoke 'tmp') -TimeoutMs 120000
+# Guard against a transient file-system filter removing the freshly written
+# launcher during the smoke run: the copies are byte-identical, so restore it.
+if (-not (Test-Path -LiteralPath $launcherExe)) {
+    Copy-Item -LiteralPath (Join-Path $stageBin 'mago.exe') -Destination $launcherExe -Force
+}
+$magoExe = Join-Path $stageBin 'mago.exe'
+$r2 = $null
+for ($attempt = 1; $attempt -le 3; $attempt++) {
+    if (-not (Test-Path -LiteralPath $magoExe)) {
+        Copy-Item -LiteralPath $launcherExe -Destination $magoExe -Force
+        Start-Sleep -Milliseconds 500
+    }
+    try {
+        $r2 = Invoke-SanitizedProcess -FileName $magoExe -WorkingDirectory (Join-Path $smoke 'work') -PathValue $smokePath -UserProfile (Join-Path $smoke 'home') -TempDir (Join-Path $smoke 'tmp') -TimeoutMs 120000
+    } catch {
+        $r2 = [pscustomobject]@{ ExitCode = -999; StdOut = ''; StdErr = $_.Exception.Message }
+    }
+    if ($r2.ExitCode -eq 1 -and $r2.StdErr -match 'usage: mago') { break }
+    Start-Sleep -Milliseconds 800
+}
 if ($r2.ExitCode -ne 1 -or $r2.StdErr -notmatch 'usage: mago') {
     throw "Stage smoke test failed: mago exit=$($r2.ExitCode) err='$($r2.StdErr.Trim())'"
+}
+if (-not (Test-Path -LiteralPath $magoExe)) {
+    Copy-Item -LiteralPath $launcherExe -Destination $magoExe -Force
 }
 Remove-Tree -Path $smoke
 Write-Host "  stage smoke test OK: magic --version -> 'magic $Version'; mago (no args) -> usage + exit 1"
@@ -465,6 +510,8 @@ $buildInfo = [ordered]@{
     buildScript       = 'packaging/windows/build_installer.ps1'
     innoScript        = 'packaging/windows/magic.iss'
     launcherSource    = 'packaging/windows/launcher.c'
+    launcherIcon      = 'assets/magic-logo.ico'
+    launcherResource  = 'packaging/windows/launcher.rc'
 }
 $buildInfoJson = $buildInfo | ConvertTo-Json -Depth 4
 Write-Utf8NoBom -Path (Join-Path $DistDir 'build-info.json') -Text ($buildInfoJson + "`n")

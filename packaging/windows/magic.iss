@@ -65,20 +65,21 @@ RestartApplications=no
 LicenseFile=..\..\LICENSE
 UninstallDisplayIcon={app}\bin\magic.exe
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
+SetupIconFile=..\..\assets\magic-logo.ico
 AppComments=Self-contained Magic {#MyAppVersion}: magic, mago, magic-lsp, magic-dap with bundled Python and MinGW-w64 GCC. Installs for the current user only.
 DisableWelcomePage=no
 
 [Files]
 ; Everything staged by build_installer.ps1: bin\, python\, mingw64\, runner.py,
-; README_ZH.md, THIRD_PARTY_NOTICES.md, LICENSE, VERSION.
+; README_ZH.md, THIRD_PARTY_NOTICES.md, LICENSE, VERSION, magic.ico.
 Source: "stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; NOTE: DisableProgramGroupPage=yes means /GROUP= is ignored on the command
 ; line; the Start Menu folder is always "Magic" (DefaultGroupName).
-Name: "{group}\Magic Command Prompt"; Filename: "{cmd}"; Parameters: "/K ""set ""PATH={app}\bin;%PATH%"" && title Magic {#MyAppVersion} Command Prompt"""; WorkingDir: "{userdocs}"; Comment: "Open a command prompt with magic and mago on PATH"
-Name: "{group}\Magic README (Chinese)"; Filename: "{app}\README_ZH.md"; Comment: "Installation, usage and uninstall notes"
-Name: "{group}\Uninstall Magic {#MyAppVersion}"; Filename: "{uninstallexe}"
+Name: "{group}\Magic Command Prompt"; Filename: "{cmd}"; Parameters: "/K ""set ""PATH={app}\bin;%PATH%"" && title Magic {#MyAppVersion} Command Prompt"""; WorkingDir: "{userdocs}"; IconFilename: "{app}\magic.ico"; Comment: "Open a command prompt with magic and mago on PATH"
+Name: "{group}\Magic README (Chinese)"; Filename: "{app}\README_ZH.md"; IconFilename: "{app}\magic.ico"; Comment: "Installation, usage and uninstall notes"
+Name: "{group}\Uninstall Magic {#MyAppVersion}"; Filename: "{uninstallexe}"; IconFilename: "{app}\magic.ico"
 
 [Run]
 ; 1) Add <app>\bin to the current user's PATH (native helper; exact-preserving).

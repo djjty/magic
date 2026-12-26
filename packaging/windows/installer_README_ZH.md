@@ -164,8 +164,9 @@ mago install                      # 解析/安装依赖
 
 ```
 <安装目录>\
-  bin\            magic.exe  mago.exe  magic-lsp.exe  magic-dap.exe   （原生启动器，约 20 KB/个）
+  bin\            magic.exe  mago.exe  magic-lsp.exe  magic-dap.exe   （带 Magic 图标的原生启动器，约 113 KB/个）
                   magic-env.exe                                      （PATH 增删辅助程序，安装/卸载时调用）
+  magic.ico       Magic 徽标（安装器、开始菜单快捷方式与卸载项使用）
   runner.py       启动器调用的命令分发脚本（设置 sys.argv[0] 为 magic/mago/...）
   python\         便携式 CPython 3.14.3 运行时（含 Lib\site-packages\magic、llvmlite、llvmlite.libs）
   mingw64\        MinGW-w64 GCC 8.1.0 C 工具链（gcc/cc1/as/ld/头文件/库；已裁剪 C++/Fortran/gdb/32 位）

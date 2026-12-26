@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" alt="Magic Language" width="160">
+</p>
+
 # Magic VS Code Extension
 
 Official VS Code support for the Magic programming language: syntax highlighting, Language Server (LSP), and Debug Adapter (DAP).
@@ -6,21 +10,35 @@ Licensed under the MIT License (see the bundled `LICENSE` file), matching the re
 
 ## Prerequisites
 
-1. **Python 3.12+** with the Magic package installed:
+1. **Magic toolchain** (language server and debug adapter):
+   - **Windows binary installer (recommended)**: install `Magic-0.5.0-windows-x64-setup.exe` from [GitHub Releases](https://github.com/djjty/magic/releases/latest). It bundles `magic-lsp` and `magic-dap`.
+   - **Source environment**: Python 3.12+ with the Magic package installed in the workspace `.venv` or on `PATH` (see the repository README).
 
-   ```bash
-   cd /path/to/magic
-   pip install -e .
-   ```
+   If the language server does not start automatically, set `magic.pythonPath` to an interpreter that can import `magic`. For the Windows binary installer, use the bundled interpreter at `<install>\python\python.exe` (default `%LOCALAPPDATA%\Programs\Magic\python\python.exe`).
+2. **gcc** — required only by **Magic: Build File**.
+3. **gdb** — optional, required only for F5 debugging.
 
-2. **gdb + gcc** (optional, required only for F5 debugging)
+## Install
 
-## Install from VSIX
+### VS Code Marketplace (recommended)
 
-1. Build the extension (see below) or use a pre-built artifact from the repo.
-2. In VS Code: **Extensions** → **…** menu → **Install from VSIX…**
-3. Select `editors/vscode/magic-0.5.0.vsix` (the version matches `package.json`).
-4. Open any `.magic` file — LSP starts automatically.
+Search for **Magic Language** in the Extensions view, or install extension ID `magic-lang.magic`:
+
+```powershell
+code --install-extension magic-lang.magic
+```
+
+Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic)
+
+### Offline VSIX
+
+Download `magic-0.5.0.vsix` from [GitHub Releases](https://github.com/djjty/magic/releases/latest), then use **Extensions → … → Install from VSIX…**, or:
+
+```powershell
+code --install-extension magic-0.5.0.vsix
+```
+
+Open any `.magic` file — the language server starts automatically once a Magic runtime is configured.
 
 ## Settings
 
@@ -79,23 +97,6 @@ The debugger builds unoptimized native code. Imported-module and macro-expanded 
 - **LSP**: `python -m magic.lsp` via `vscode-languageclient`
 - **DAP**: `python -m magic.dap` via `DebugAdapterExecutable`
 
-This extension is distributed as a local `.vsix` today. Use the checklist below before publishing to the VS Code Marketplace.
+The extension is published on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic), and version-matched `.vsix` artifacts are attached to [GitHub Releases](https://github.com/djjty/magic/releases/latest).
 
-## Marketplace publish checklist
-
-Before publishing `magic` to the [VS Code Marketplace](https://marketplace.visualstudio.com/):
-
-- [ ] **Blocker:** add `repository`, `homepage`, `bugs` and `icon` to `package.json`. These are
-      deliberately absent today because the repository has no configured git remote and no
-      published homepage; the Marketplace renders whatever URL is declared, so a fabricated
-      link is worse than none. Fill them in from the real remote before the first publish.
-- [ ] Bump `version` in `package.json` and align `magic-*.vsix` artifact name
-- [ ] Update `README.md` changelog section with user-visible language/tooling changes
-- [ ] Run `npm run compile` and `npx @vscode/vsce package` locally; smoke-test the VSIX
-- [ ] Verify `engines.vscode` minimum version matches supported VS Code releases
-- [ ] Confirm `publisher` field and Marketplace publisher account ownership
-- [ ] Review bundled assets: grammar, snippets, license (`LICENSE`, MIT)
-- [ ] Ensure extension does not ship secrets or environment-specific paths
-- [ ] Document Python prerequisite (`pip install -e .`) in README for Marketplace users
-- [ ] Tag matching release in the git repository and attach built `.vsix` if distributing offline
-- [ ] After publish: install from Marketplace in a clean VS Code profile and run the Manual E2E Checklist above
+For a release, bump `version` in `package.json`, update this README, run `npm ci`, `npm run compile` and `npm run package`, then publish the resulting `magic-<version>.vsix`. After publishing, install from the Marketplace in a clean VS Code profile and run the Manual E2E Checklist above.

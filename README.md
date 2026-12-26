@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/magic-banner.png" alt="Magic — a magical programming language" width="900">
+</p>
+
 **English** | [简体中文](README_ZH.md)
 
 # Magic
@@ -135,18 +139,27 @@ See [`examples/a4d/README.md`](examples/a4d/README.md) for the full project guid
 
 ## VS Code
 
-Official editor support ships as a local extension (syntax, LSP, DAP):
+The official **Magic Language** extension provides syntax highlighting, snippets, language services (diagnostics, hover, completion, go-to-definition, outline), and debugging support.
 
-1. Prepare `magic-lsp` / `magic-dap` using either installation method above (the Windows binary installer bundles both commands)
-2. Build or use the bundled VSIX:
+### Install from the VS Code Marketplace (recommended)
 
-   ```bash
-   cd editors/vscode
-   npm install && npm run compile && npx @vscode/vsce package
-   ```
+Search for **Magic Language** in the VS Code **Extensions** view, or install extension ID `magic-lang.magic`:
 
-3. VS Code → **Extensions** → **Install from VSIX…** → select `editors/vscode/magic-0.4.2.vsix`
-4. Open a `.magic` file — diagnostics, hover, completion, and outline work automatically; press **F5** to debug (requires gdb)
+```powershell
+code --install-extension magic-lang.magic
+```
+
+Marketplace page: [Magic Language](https://marketplace.visualstudio.com/items?itemName=magic-lang.magic)
+
+### Install from a VSIX (offline)
+
+Download [`magic-0.5.0.vsix`](https://github.com/djjty/magic/releases/latest/download/magic-0.5.0.vsix) from [GitHub Releases](https://github.com/djjty/magic/releases/latest), then in VS Code open **Extensions → … → Install from VSIX…** and select the file; or run:
+
+```powershell
+code --install-extension magic-0.5.0.vsix
+```
+
+**Prerequisites**: install the Magic toolchain first using the instructions above (the Windows binary installer includes `magic-lsp` and `magic-dap`); building native executables requires `gcc`; debugging requires `gdb` (not bundled with the Windows installer). Open a `.magic` file and the language server starts automatically; if it does not connect, follow the [extension guide](editors/vscode/README.md) to point it at a Magic runtime. You can also run **Magic: Run File** / **Magic: Build File** from the Command Palette, or press **F5** to debug.
 
 For extension development, open `editors/vscode` and press **F5**. See [`editors/vscode/README.md`](editors/vscode/README.md).
 

@@ -1,0 +1,3 @@
+/* Application icon for the native Magic launchers (magic/mago/lsp/dap). */
+#include <windows.h>
+IDI_ICON1 ICON "magic-logo.ico"

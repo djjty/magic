@@ -446,7 +446,15 @@ try {
     Check 'Installed sys.path contains no source-tree path' (($sysPathText -notmatch 'Adoing') -and ($sysPathText.ToLowerInvariant().Contains($installDir.ToLowerInvariant() + '\python\'))) "sys.path=$sysPathText"
 
     # --- magic --version / --help ---
-    $r = Invoke-SanitizedCmd -CommandLine 'magic --version' -PathValue $sanPath -Cwd $work -Profile $home1 -Tmp $tmp1
+    # The very first execution of a freshly installed unsigned launcher can be
+    # briefly rejected ("Access is denied") while the OS finishes its scan of
+    # the new files. Retry this first command a few times before failing.
+    $r = $null
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $r = Invoke-SanitizedCmd -CommandLine 'magic --version' -PathValue $sanPath -Cwd $work -Profile $home1 -Tmp $tmp1
+        if ($r.ExitCode -eq 0 -and $r.StdOut.Trim() -eq 'magic 0.5.0') { break }
+        Start-Sleep -Milliseconds 900
+    }
     Show-CommandResult 'magic --version' $r -Always
     Check '`magic --version` prints magic 0.5.0' (($r.ExitCode -eq 0) -and ($r.StdOut.Trim() -eq 'magic 0.5.0')) "exit=$($r.ExitCode) stdout='$($r.StdOut.Trim())'"
 
